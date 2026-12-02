@@ -6,7 +6,7 @@ import unittest
 
 from acvd.cli import build_parser, config_from_args, print_catalog, read_seq_arg, resolve_species
 from acvd.cli.run import main
-from acvd.parts import SPECIES_ORDER, TUMORS, strategies_for
+from acvd.parts import SPECIES_ORDER, STRATEGIES, TUMORS, strategies_for
 
 TARGET = "GTTGGAGCTGATGGCGTAGG"
 
@@ -82,8 +82,15 @@ class Catalogue(unittest.TestCase):
 
     def test_the_horse_catalogue_omits_car_and_keeps_xenogeneic(self):
         text = self.catalogue("horse")
-        self.assertIn("Xenogeneic", text)
-        self.assertIn("not offered for the horse", text)
+        self.assertIn(STRATEGIES["xeno"]["name"], text)
+        # Check the strategy is really absent, not just that some "not offered" line exists:
+        # the promoter section prints one of those too, which made this pass for free.
+        self.assertNotIn(STRATEGIES["car"]["name"], text)
+        strategies = text.split("Strategies and their genes")[1]
+        self.assertNotIn("car ", strategies)
+        for key in strategies_for("horse"):
+            self.assertIn(key, strategies, key)
+        self.assertIn("not offered for the horse", text)      # the canine promoters
 
     def test_every_strategy_of_the_species_appears_with_its_genes(self):
         for species in SPECIES_ORDER:

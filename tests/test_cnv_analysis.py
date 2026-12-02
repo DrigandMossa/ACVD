@@ -2,7 +2,8 @@ import unittest
 
 from acvd.cnv import analyze_aneuploidy, aneuploidy_level, example_cnv_text, parse_segments
 from acvd.model import Segment
-from acvd.parts import BUILDS, default_build, n_units, unit_mode, unit_span
+from acvd.parts import (BUILDS, SPECIES_ORDER, default_build, n_units, unit_mode, unit_span,
+                        units)
 
 DOG_CHR1 = BUILDS["dog"]["canFam3"]["chroms"]["1"][0]
 CAT_A1_CEN = BUILDS["cat"]["felCat9"]["chroms"]["A1"][1]
@@ -328,12 +329,15 @@ class Validation(unittest.TestCase):
                 analyze_aneuploidy([Segment("1", 0, DOG_CHR1, 2.0)], "dog", value_type="cn",
                                    ploidy=ploidy)
 
-    def test_segments_outside_the_build_are_an_error_naming_both_karyotypes(self):
-        with self.assertRaises(ValueError) as caught:
-            analyze_aneuploidy([Segment("A1", 0, 1000, 0.5)], "dog")
-        message = str(caught.exception)
-        self.assertIn("1 to 38", message)
-        self.assertIn("A1 to F2", message)
+    def test_segments_outside_the_build_are_an_error_naming_this_karyotype(self):
+        # The message names the karyotype actually being analysed, whichever species that is,
+        # rather than a fixed pair of them.
+        for species, naming, outsider in (("dog", "1 to 38", Segment("A1", 0, 1000, 0.5)),
+                                          ("cat", "A1 to F2", Segment("1", 0, 1000, 0.5)),
+                                          ("horse", "1 to 31", Segment("A1", 0, 1000, 0.5))):
+            with self.assertRaises(ValueError) as caught:
+                analyze_aneuploidy([outsider], species)
+            self.assertIn(naming, str(caught.exception), species)
 
     def test_segment_coordinates_are_clipped_to_the_chromosome(self):
         segments = [Segment("38", 0, 10 ** 9, 0.5),
@@ -352,13 +356,42 @@ class Spans(unittest.TestCase):
     def test_cat_arm_spans_tile_each_chromosome(self):
         for chrom, (length, cen) in BUILDS["cat"]["felCat9"]["chroms"].items():
             if chrom in BUILDS["cat"]["felCat9"]["no_p"]:
-                self.assertEqual(unit_span("cat", "felCat9", chrom + "q"), (chrom, cen, length))
+                # No scorable p arm, so the q arm spans the whole chromosome: starting it at
+                # the centromere would leave the stub in front of it in no unit at all, and
+                # an event in there would vanish without a word.
+                self.assertEqual(unit_span("cat", "felCat9", chrom + "q"), (chrom, 0, length))
                 continue
             p = unit_span("cat", "felCat9", chrom + "p")
             q = unit_span("cat", "felCat9", chrom + "q")
             self.assertEqual(p[1], 0)
             self.assertEqual(p[2], q[1])
             self.assertEqual(q[2], length)
+
+    def test_every_base_of_every_assembly_belongs_to_exactly_one_unit(self):
+        # The property the name of the test above claims, checked for all three species: the
+        # spans must tile the assembly with no gap and no overlap.
+        for species in SPECIES_ORDER:
+            build = default_build(species)
+            covered = {}
+            for unit in units(species, build):
+                chrom, lo, hi = unit_span(species, build, unit)
+                self.assertLess(lo, hi, unit)
+                covered.setdefault(chrom, []).append((lo, hi))
+            for chrom, (length, _cen) in BUILDS[species][build]["chroms"].items():
+                spans = sorted(covered[chrom])
+                self.assertEqual(spans[0][0], 0, (species, chrom))
+                self.assertEqual(spans[-1][1], length, (species, chrom))
+                for (_, end), (start, _) in zip(spans, spans[1:]):
+                    self.assertEqual(end, start, (species, chrom))
+
+    def test_a_unit_name_that_is_not_a_unit_is_refused(self):
+        # It used to return (chrom, None, length) for these, which propagates a None into the
+        # coordinate arithmetic and fails somewhere far away from the mistake.
+        for species, build, unit in (("dog", "canFam3", "99"), ("dog", "canFam3", "7x"),
+                                     ("cat", "felCat9", "A1"), ("cat", "felCat9", "Z9q"),
+                                     ("horse", "equCab3", "1p")):
+            with self.assertRaises(ValueError):
+                unit_span(species, build, unit)
 
 
 class Levels(unittest.TestCase):

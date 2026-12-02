@@ -77,6 +77,43 @@ class HorseChromosomeNames(unittest.TestCase):
         self.assertEqual(norm_chrom("eca7", "dog"), "7")
 
 
+class WhichProblemTheMessageBlames(unittest.TestCase):
+    """A file that yields no segments can fail for two different reasons. Say which."""
+
+    def test_zero_length_rows_are_not_blamed_on_the_chromosome_names(self):
+        with self.assertRaises(ValueError) as caught:
+            parse_segments("chrom\tstart\tend\tlog2\nchr1\t5\t5\t0.5\n", species="dog")
+        message = str(caught.exception)
+        self.assertIn("start equal to end", message)
+        self.assertNotIn("chromosome names", message)
+        self.assertNotIn("--species", message)
+
+    def test_unknown_names_are_blamed_on_the_chromosome_names(self):
+        with self.assertRaises(ValueError) as caught:
+            parse_segments("chrom\tstart\tend\tlog2\nchrZZ\t0\t100\t0.5\n", species="dog")
+        message = str(caught.exception)
+        self.assertIn("chromosome names", message)
+        self.assertIn("chrZZ", message)
+        self.assertIn("--species", message)
+
+    def test_a_mixed_file_reports_the_names_and_counts_the_empty_rows_separately(self):
+        with self.assertRaises(ValueError) as caught:
+            parse_segments("chrom\tstart\tend\tlog2\nchr1\t5\t5\t0.5\n"
+                           "chrZZ\t0\t100\t0.5\n", species="dog")
+        message = str(caught.exception)
+        self.assertIn("chrZZ", message)
+        self.assertNotIn("chr1", message)      # chr1 is a real dog chromosome; don't accuse it
+        self.assertIn("zero-length", message)
+
+    def test_the_naming_hint_covers_all_three_species_and_reads_as_a_sentence(self):
+        with self.assertRaises(ValueError) as caught:
+            parse_segments("chrom\tstart\tend\tlog2\nchrZZ\t0\t100\t0.5\n", species="dog")
+        message = str(caught.exception)
+        for naming in ("1 to 38", "1 to 31", "A1 to F2"):
+            self.assertIn(naming, message)
+        self.assertNotIn(". the ", message)    # the hint used to start a sentence lower-case
+
+
 class SpeciesMismatch(unittest.TestCase):
     def test_an_unknown_species_is_rejected(self):
         with self.assertRaises(ValueError):
@@ -242,6 +279,43 @@ class HorseChromosomeNames(unittest.TestCase):
         # not an unreadable one, so the number is taken and the species decides the range.
         self.assertEqual(norm_chrom("cfa7", "horse"), "7")
         self.assertEqual(norm_chrom("eca7", "dog"), "7")
+
+
+class WhichProblemTheMessageBlames(unittest.TestCase):
+    """A file that yields no segments can fail for two different reasons. Say which."""
+
+    def test_zero_length_rows_are_not_blamed_on_the_chromosome_names(self):
+        with self.assertRaises(ValueError) as caught:
+            parse_segments("chrom\tstart\tend\tlog2\nchr1\t5\t5\t0.5\n", species="dog")
+        message = str(caught.exception)
+        self.assertIn("start equal to end", message)
+        self.assertNotIn("chromosome names", message)
+        self.assertNotIn("--species", message)
+
+    def test_unknown_names_are_blamed_on_the_chromosome_names(self):
+        with self.assertRaises(ValueError) as caught:
+            parse_segments("chrom\tstart\tend\tlog2\nchrZZ\t0\t100\t0.5\n", species="dog")
+        message = str(caught.exception)
+        self.assertIn("chromosome names", message)
+        self.assertIn("chrZZ", message)
+        self.assertIn("--species", message)
+
+    def test_a_mixed_file_reports_the_names_and_counts_the_empty_rows_separately(self):
+        with self.assertRaises(ValueError) as caught:
+            parse_segments("chrom\tstart\tend\tlog2\nchr1\t5\t5\t0.5\n"
+                           "chrZZ\t0\t100\t0.5\n", species="dog")
+        message = str(caught.exception)
+        self.assertIn("chrZZ", message)
+        self.assertNotIn("chr1", message)      # chr1 is a real dog chromosome; don't accuse it
+        self.assertIn("zero-length", message)
+
+    def test_the_naming_hint_covers_all_three_species_and_reads_as_a_sentence(self):
+        with self.assertRaises(ValueError) as caught:
+            parse_segments("chrom\tstart\tend\tlog2\nchrZZ\t0\t100\t0.5\n", species="dog")
+        message = str(caught.exception)
+        for naming in ("1 to 38", "1 to 31", "A1 to F2"):
+            self.assertIn(naming, message)
+        self.assertNotIn(". the ", message)    # the hint used to start a sentence lower-case
 
 
 class SpeciesMismatch(unittest.TestCase):

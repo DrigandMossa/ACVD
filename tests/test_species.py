@@ -5,6 +5,7 @@ the library, a tumour pointing at a strategy its species does not have, a chromo
 an annotation that the genome does not contain.
 """
 
+import re
 import unittest
 
 from acvd.parts.elements import (CAPACITY, PROMOTER_NOTES, PROMOTER_SPECIES, PROMOTERS,
@@ -197,9 +198,35 @@ class Library(unittest.TestCase):
     def test_the_papillomavirus_targets_are_flagged_as_viral_and_horse_only(self):
         from acvd.parts.genes import VIRAL_TARGETS
         self.assertTrue(VIRAL_TARGETS)
-        for gene in VIRAL_TARGETS:
+        for gene, (virus, lesion) in VIRAL_TARGETS.items():
             self.assertIn(gene, GENES, gene)
             self.assertEqual(GENES[gene][2], ("horse",), gene)
+            self.assertTrue(virus and lesion, gene)
+
+    def test_lengths_that_are_a_whole_orf_match_the_residue_count_in_their_note(self):
+        """Where a note states a residue count, the stored length must agree with it.
+
+        These were wrong: gp100 was 2088 bp against a 661-residue protein, BPV-1 E7 was 393
+        against 127, STX17 906 against 302, NR4A3 1869 against 626, equine IL-18 582 against
+        193 and vimentin 1401 against 466. Stating the residue count in the note makes the
+        length checkable, and this test checks it.
+        """
+        found = 0
+        for gene, (length, note, _species) in GENES.items():
+            match = re.search(r"\b(\d+) residues\b", note)
+            if not match:
+                continue
+            found += 1
+            self.assertEqual(length, 3 * int(match.group(1)),
+                             "%s: %d bp is not %s residues" % (gene, length, match.group(1)))
+        self.assertGreaterEqual(found, 6)
+
+    def test_the_corrected_orf_lengths_are_the_published_ones(self):
+        # Pinned against the primary annotation so a careless edit cannot drift them back.
+        for gene, residues in (("Human gp100", 661), ("BPV-1 E5", 44), ("BPV-1 E6", 137),
+                               ("BPV-1 E7", 127), ("STX17", 302), ("NR4A3", 626),
+                               ("IL-18", 193), ("VIM", 466)):
+            self.assertEqual(GENES[gene][0], 3 * residues, gene)
 
     def test_every_default_promoter_exists_or_is_the_fixed_u6(self):
         for key in STRATEGIES:

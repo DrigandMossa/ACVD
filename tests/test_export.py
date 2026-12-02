@@ -235,6 +235,14 @@ class CopyNumberFiles(unittest.TestCase):
             self.assertIn("Scored units: %s" % word,
                           aneuploidy_report(res, recommend(res)), species)
 
+    def test_a_single_event_is_not_reported_as_plural(self):
+        horse = self.analysis("horse")        # the horse example has exactly one loss
+        self.assertEqual(horse.losses, 1)
+        text = aneuploidy_report(horse, recommend(horse))
+        self.assertIn("1 loss", text)
+        self.assertNotIn("1 losses", text)
+        self.assertIn("2 gains", text)
+
     def test_report_tells_a_horse_owner_to_check_the_passport(self):
         horse = self.analysis("horse")
         self.assertIn("passport", aneuploidy_report(horse, recommend(horse)))

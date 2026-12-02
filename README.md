@@ -365,7 +365,7 @@ with the file rather than staying in the README.
 ## Development
 
 ```bash
-python -m unittest discover -v     # 443 tests, no dependencies
+python -m unittest discover -v     # 457 tests, no dependencies
 pytest -q                          # same tests, nicer output
 python -m compileall -q acvd
 pyinstaller acvd.spec              # single-file executable

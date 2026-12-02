@@ -1,8 +1,10 @@
 """Chromosome-level and arm-level gain/loss calling, and the aneuploidy score.
 
-The unit that gets scored depends on the species: a whole chromosome in the dog, whose
-autosomes are all acrocentric, and an arm in the cat, whose autosomes are mostly bi-armed.
-See parts/genome.py for the karyotypes.
+The unit that gets scored is decided per chromosome rather than per species: a chromosome
+the assembly gives a centromere for is split into arms, one it does not is scored whole.
+That makes the dog whole-chromosome throughout, the cat arm-level throughout, and the horse
+whole-chromosome because EquCab3.0 annotates no centromeres even though ECA1 to ECA13 have
+two arms.  A build may also be a mixture of the two.  See parts/genome.py for the karyotypes.
 """
 
 import math
@@ -20,10 +22,16 @@ def aneuploidy_level(score: int) -> str:
     """Rough orientation bins only; compare with the distribution for your tumour type.
 
     The bins are the ones used for the 39 scorable autosomal arms in human work.  The dog
-    has 38 scorable units and the cat 34, close enough that the same bins carry over, but
-    they are an orientation and not a diagnosis.
+    has 38 scorable units, the cat 34 and the horse 31, close enough that the same bins
+    carry over, but they are an orientation and not a diagnosis.
     """
     return "low" if score <= 2 else ("intermediate" if score <= 9 else "high")
+
+
+def _naming(species: str, build: str) -> str:
+    """How this species names its autosomes, for the error below: '1 to 38', 'A1 to F2'."""
+    names = list(BUILDS[species][build]["chroms"])
+    return "%s to %s" % (names[0], names[-1])
 
 
 def analyze_aneuploidy(segments: List[Segment], species: str = "dog", build: str = "",
@@ -55,9 +63,9 @@ def analyze_aneuploidy(segments: List[Segment], species: str = "dog", build: str
     clipped = [s for segs in by_chrom.values() for s in segs]
     if not clipped:
         raise ValueError("No autosomal segments overlap the %s chromosomes of %s. Check the "
-                         "species and the genome build, and check the chromosome names: the dog "
-                         "uses 1 to 38 and the cat uses A1 to F2."
-                         % (species_label(species).lower(), spec["label"]))
+                         "species and the genome build, and check the chromosome names: this "
+                         "species uses %s."
+                         % (species_label(species).lower(), spec["label"], _naming(species, build)))
 
     weights = [(s.value, s.end - s.start) for s in clipped]
     if value_type == "cn":

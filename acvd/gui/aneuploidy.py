@@ -13,6 +13,7 @@ from ..parts.genome import BUILDS, n_units
 from ..parts.species import default_build, species_label
 from ..parts.strategies import STRATEGIES
 from ..parts.tumors import TUMORS
+from ..seqops import count_noun
 
 
 class AneuploidyWindow:
@@ -178,10 +179,11 @@ class AneuploidyWindow:
                 "%s (%d/%d)" % (TUMORS[res.species][k]["label"], hit, total)
                 for k, hit, total in matches) + "."
         self.summary.configure(
-            text="Aneuploidy score %d of %d %s (%d gains, %d losses; %s, for orientation only). "
+            text="Aneuploidy score %d of %d %s (%s, %s; %s, for orientation only). "
                  "%.0f%% of the covered genome is gained or lost%s.%s %s"
                  % (res.score, n_units(res.species, res.build),
-                    unit_word(res.species, res.build, plural=True), res.gains, res.losses,
+                    unit_word(res.species, res.build, plural=True),
+                    count_noun(res.gains, "gain"), count_noun(res.losses, "loss", "losses"),
                     aneuploidy_level(res.score), res.fga, whole, match_text, " ".join(res.notes)))
         self.unit_tree.delete(*self.unit_tree.get_children())
         for u in res.units:

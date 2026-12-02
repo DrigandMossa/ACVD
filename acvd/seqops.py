@@ -37,3 +37,8 @@ def pick(value: str, options, what: str) -> str:
         if str(opt).lower() == str(value).lower():
             return opt
     raise ValueError("Unknown %s %r. Choose from: %s" % (what, value, ", ".join(map(str, options))))
+
+
+def count_noun(n: int, singular: str, plural: str = "") -> str:
+    """'1 gain', '2 gains'. Reports read as prose, so they should not say '1 losses'."""
+    return "%d %s" % (n, singular if n == 1 else (plural or singular + "s"))

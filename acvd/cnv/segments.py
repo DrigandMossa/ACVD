@@ -1,8 +1,9 @@
 """Parse copy-number segment files (TSV, CSV or whitespace separated).
 
-Chromosome names are species-specific: the dog numbers its autosomes 1 to 38 and is often
-written with a CFA prefix, while the cat names its 18 autosomes A1 to F2 and is sometimes
-written with an FCA prefix.  norm_chrom() understands both, with or without a prefix.
+Chromosome names are species-specific: the dog numbers its 38 autosomes 1 to 38 and is often
+written with a CFA prefix, the horse numbers its 31 autosomes 1 to 31 with an ECA prefix, and
+the cat names its 18 autosomes A1 to F2 and is sometimes written with an FCA prefix.
+norm_chrom() understands all three, with or without a prefix.
 """
 
 import re
@@ -157,15 +158,32 @@ def parse_segments(text: str, value_type: str = "auto", sample: Optional[str] = 
                      % ("log2 ratios" if vt == "log2" else "copy numbers"))
 
     segments = []
+    unplaced, empty = [], 0
     for _sample, chrom, start, end, value in parsed:
         ch = norm_chrom(chrom, species)
-        if ch is not None and end != start:
+        if ch is None:
+            unplaced.append(chrom)
+        elif end == start:
+            empty += 1
+        else:
             segments.append(Segment(ch, min(start, end), max(start, end), value))
     if not segments:
-        seen = ", ".join(sorted({p[1] for p in parsed})[:6])
-        naming = "; ".join("the %s numbers its autosomes 1 to %d" % (SPECIES[s]["label"].lower(), n)
-                           for s, n in _NUMBERED.items())
+        # Say which of the two things went wrong.  Blaming the chromosome names when the
+        # names were fine and the rows were zero-length sends the reader after the wrong bug.
+        if not unplaced:
+            raise ValueError("Every row in the file has start equal to end, so there are no "
+                             "segments with any length to analyse (%d such row(s))." % empty)
+        seen = ", ".join(sorted(set(unplaced))[:6])
+        also = (" %d further row(s) were zero-length." % empty) if empty else ""
         raise ValueError("None of the chromosome names in the file are %s chromosomes (saw: %s). "
-                         "%s; the cat names its autosomes A1 to F2. Check the --species setting."
-                         % (SPECIES[species]["label"].lower(), seen, naming))
+                         "%s. Check the --species setting.%s"
+                         % (SPECIES[species]["label"].lower(), seen, _naming_hint(), also))
     return segments, vt, notes, chosen
+
+
+def _naming_hint() -> str:
+    """How each species names its autosomes, for the message above."""
+    parts = ["the %s numbers its autosomes 1 to %d" % (SPECIES[s]["label"].lower(), n)
+             for s, n in _NUMBERED.items()]
+    parts += ["the %s names its autosomes A1 to F2" % SPECIES["cat"]["label"].lower()]
+    return "In this library " + "; ".join(parts)

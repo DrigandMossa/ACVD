@@ -66,7 +66,7 @@ GENES: Dict[str, Tuple[int, str, Tuple[str, ...]]] = {
                        "combination given around the injection-site sarcoma bed.",
                   ("dog", "cat")),
     "IL-15": (486, "", ("dog", "cat")),
-    "IL-18": (582, "Used together with IL-12 in the equine melanoma work: DNA vectors encoding "
+    "IL-18": (579, "Used together with IL-12 in the equine melanoma work: DNA vectors encoding "
                    "equine IL-12 and IL-18, given intramuscularly with one melanoma treated by "
                    "peritumoural injection, produced the first reported systemic effect against "
                    "equine melanoma. An IL-18 plasmid injected intratumorally also gave "
@@ -121,10 +121,11 @@ GENES: Dict[str, Tuple[int, str, Tuple[str, ...]]] = {
                                  "CSPG4, built to overcome tolerance to the self antigen. It was "
                                  "safe and immunogenic in dogs with oral melanoma in a veterinary "
                                  "trial. Same size problem as the human ORF.", ("dog",)),
-    "Human gp100": (2088, "Xenogeneic human glycoprotein 100, given to grey horses as a DNA "
-                          "vector alongside equine IL-12 and IL-18. As with human tyrosinase, no "
-                          "cellular or humoral response against the human antigen was detected in "
-                          "that study, so treat it as unproven in the horse.", ("horse",)),
+    "Human gp100": (1983, "Xenogeneic human glycoprotein 100 (PMEL, 661 residues), given to grey "
+                       "horses by DNA vector alongside equine IL-12 and IL-18. As with human "
+                       "tyrosinase, no cellular or humoral response against the human antigen "
+                       "was detected in that study, so treat it as unproven in the horse.",
+                       ("horse",)),
     "emm55 (S. pyogenes)": (1290, "A bacterial antigen rather than a tumour antigen: plasmid DNA "
                                   "expressing the Streptococcus pyogenes emm55 gene was given "
                                   "intratumorally to a horse with metastatic melanoma, eight doses "
@@ -165,18 +166,20 @@ GENES: Dict[str, Tuple[int, str, Tuple[str, ...]]] = {
                          "target there.", ("cat",)),
 
     # ---- horse: the Grey melanoma locus ------------------------------------
-    "STX17": (921, "Syntaxin 17, on ECA25. A 4.6 kb tandem duplication in intron 6 is the cause "
-                   "of greying with age, and it acts as a cis-regulatory element that "
-                   "overexpresses both STX17 and the neighbouring NR4A3. Grey alleles carry two "
-                   "or three copies of it, more copies meaning faster greying and higher melanoma "
-                   "incidence, and further copy-number expansion has been reported in melanoma "
-                   "tissue. Knocking the transcript down is a rational target and an untested "
-                   "one: the lesion is regulatory and germline, so it is in every cell of a grey "
-                   "horse, not only the tumour.", ("horse",)),
-    "NR4A3": (1869, "An orphan nuclear receptor on ECA25, immediately next to STX17 and "
-                    "overexpressed with it in grey horses. Same caveat: the driver is a germline "
-                    "regulatory duplication, so nothing about it is tumour-specific, and "
-                    "selectivity would have to come from delivery.", ("horse",)),
+    "STX17": (906, "Syntaxin 17, 302 residues, on ECA25. A 4.6 kb tandem duplication in intron 6 "
+                   "is the cause of greying with age, and it acts as a cis-regulatory element "
+                   "that overexpresses both STX17 and the neighbouring NR4A3. Grey alleles carry "
+                   "two or three copies of it, more copies meaning faster greying and higher "
+                   "melanoma incidence, and further copy-number expansion has been reported in "
+                   "melanoma tissue. Knocking the transcript down is a rational target and an "
+                   "untested one: the lesion is regulatory and germline, so it is in every cell "
+                   "of a grey horse, not only the tumour.",
+                   ("horse",)),
+    "NR4A3": (1878, "An orphan nuclear receptor, 626 residues, on ECA25, immediately next to "
+                    "STX17 and overexpressed with it in grey horses. Same caveat: the driver is "
+                    "a germline regulatory duplication, so nothing about it is tumour-specific, "
+                    "and selectivity would have to come from delivery.",
+                    ("horse",)),
 
     # ---- horse: papillomavirus oncogenes, which are not host genes ----------
     "BPV-1 E5": (132, "The principal oncogenic driver of equine sarcoid, the commonest equine "
@@ -185,15 +188,15 @@ GENES: Dict[str, Tuple[int, str, Tuple[str, ...]]] = {
                       "genome, so editing them does not cut host DNA. CRISPR/Cas9 against E5 "
                       "reduced the BPV-1 load in primary sarcoid fibroblasts. E5 also raises "
                       "antibodies in affected horses, so it doubles as an immunotherapy target. "
-                      "It is a very short ORF; paste the sequence of the type you have typed.",
+                      "It is a very short ORF, 44 residues; paste the sequence of the type you have typed.",
                  ("horse",)),
-    "BPV-1 E6": (411, "A BPV-1 oncogene mapped, with E5 and E7, to the transforming activity of "
-                      "the virus in equine fibroblasts. CRISPR/Cas9 against E6 reduced the BPV-1 "
-                      "load in primary sarcoid fibroblasts. Episomal, so not a host-genome "
+    "BPV-1 E6": (411, "A BPV-1 oncogene (137 residues) mapped, with E5 and E7, to the transforming "
+                      "activity of the virus in equine fibroblasts. CRISPR/Cas9 against E6 reduced the "
+                      "BPV-1 load in primary sarcoid fibroblasts. Episomal, so not a host-genome "
                       "target.", ("horse",)),
-    "BPV-1 E7": (393, "The third BPV-1 transforming gene. Knocking it down with siRNA reduced "
-                      "BPV-1 gene expression and partly reversed the transformed phenotype of "
-                      "sarcoid fibroblasts. Episomal, so not a host-genome target.", ("horse",)),
+    "BPV-1 E7": (381, "The third BPV-1 transforming gene, 127 residues. Knocking it down with "
+                      "siRNA reduced BPV-1 gene expression and partly reversed the transformed "
+                      "phenotype of sarcoid fibroblasts. Episomal, so not a host-genome target.", ("horse",)),
     "EcPV2 E6/E7": (900, "The early oncogenes of Equus caballus papillomavirus 2, which is found "
                          "in essentially all equine genital squamous cell carcinomas and a "
                          "minority of ocular and head-and-neck ones. Type the lesion first: "
@@ -201,18 +204,26 @@ GENES: Dict[str, Tuple[int, str, Tuple[str, ...]]] = {
                          "periocular ones, so an EcPV2-directed construct is the wrong tool for "
                          "most ocular disease. Length is approximate; paste the sequence.",
                     ("horse",)),
-    "VIM": (1401, "Equine vimentin, a host protein strongly expressed in sarcoid. CRISPR/Cas9 "
-                  "knockout of equine VIM was highly efficient in sarcoid fibroblast cultures, so "
-                  "it works as a positive control for editing in this cell type. It is a "
-                  "structural protein of normal mesenchymal cells, not a tumour-specific target.",
-            ("horse",)),
+    "VIM": (1398, "Equine vimentin, 466 residues, a host protein strongly expressed in sarcoid. "
+                  "CRISPR/Cas9 knockout of equine VIM was highly efficient in sarcoid fibroblast "
+                  "cultures, so it works as a positive control for editing in this cell type. It "
+                  "is a structural protein of normal mesenchymal cells, not a tumour-specific "
+                  "target.",
+                  ("horse",)),
 }
 
 
 # Papillomavirus genes, which live on an episome rather than in the host genome.  A guide
 # against one of these is editing a virus, not the patient's chromosomes, and the designer
-# says so.
-VIRAL_TARGETS = {"BPV-1 E5", "BPV-1 E6", "BPV-1 E7", "EcPV2 E6/E7"}
+# says so.  Each entry carries the virus and the tumour it belongs to, because they are not
+# the same: the BPV genes are the sarcoid target and EcPV2 is the genital carcinoma target,
+# and a note that named the wrong one would be worse than no note.
+VIRAL_TARGETS: Dict[str, Tuple[str, str]] = {
+    "BPV-1 E5": ("bovine papillomavirus", "an equine sarcoid"),
+    "BPV-1 E6": ("bovine papillomavirus", "an equine sarcoid"),
+    "BPV-1 E7": ("bovine papillomavirus", "an equine sarcoid"),
+    "EcPV2 E6/E7": ("Equus caballus papillomavirus 2", "an equine genital squamous cell carcinoma"),
+}
 
 
 def genes_for(species: str):

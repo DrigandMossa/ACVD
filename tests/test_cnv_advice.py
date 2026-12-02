@@ -3,8 +3,9 @@ import unittest
 from acvd.cnv import (analyze_aneuploidy, basis_text, config_from_recommendation,
                       example_cnv_text, matching_tumors, parse_segments, preferred_vector,
                       recommend, signature_match)
-from acvd.model import Config
-from acvd.parts import GENES, STRATEGIES, TUMORS, strategies_for
+from acvd.model import Config, Segment
+from acvd.parts import (BUILDS, GENES, STRATEGIES, TUMORS,
+                        strategies_for)
 
 
 def analyse_example(species="dog"):
@@ -157,6 +158,39 @@ class HorseSuggestions(unittest.TestCase):
         titles = [r.title for r in self.recs]
         self.assertFalse(any("KIT" in t for t in titles))
         self.assertFalse(any("MYC" in t for t in titles))
+
+
+class SuggestionRation(unittest.TestCase):
+    """The two-per-kind ration must count what was added, not what was offered."""
+
+    @staticmethod
+    def genes_for_gains(*gained):
+        chroms = BUILDS["dog"]["canFam3"]["chroms"]
+        segments = [Segment(c, 0, length, 0.6 if c in gained else 0.02)
+                    for c, (length, _cen) in chroms.items()]
+        res = analyze_aneuploidy(segments, "dog", value_type="log2")
+        return [r.gene for r in recommend(res)]
+
+    def test_a_suggestion_already_made_does_not_use_up_a_slot(self):
+        # CFA13 gain is named by its own rule, which adds KIT. When the generic locus loop
+        # then reaches KIT it is a duplicate and adds nothing, so it must not consume one of
+        # the two oncogene slots -- BRAF on CFA16 used to be dropped because it did.
+        genes = self.genes_for_gains("13", "16")
+        self.assertIn("KIT", genes)
+        self.assertIn("MYC", genes)
+        self.assertIn("BRAF", genes)
+
+    def test_the_ration_still_holds_when_every_suggestion_is_new(self):
+        # Three oncogene chromosomes but no duplicate: the ration of two still applies, so
+        # the fix must not have turned the limit off.
+        genes = self.genes_for_gains("16")
+        self.assertIn("BRAF", genes)
+        chroms = BUILDS["dog"]["canFam3"]["chroms"]
+        segments = [Segment(c, 0, length, -0.6 if c in ("5", "26", "11") else 0.02)
+                    for c, (length, _cen) in chroms.items()]
+        res = analyze_aneuploidy(segments, "dog", value_type="log2")
+        replaced = [r.gene for r in recommend(res) if r.strategy == "rep"]
+        self.assertEqual(len(replaced), 2, replaced)
 
 
 class TumourTypes(unittest.TestCase):

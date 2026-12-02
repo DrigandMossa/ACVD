@@ -159,13 +159,23 @@ def unit_mode(species: str, build: str) -> str:
 
 
 def unit_span(species: str, build: str, unit: str) -> Tuple[str, int, int]:
-    """(chromosome, start, end) of a unit in bp."""
+    """(chromosome, start, end) of a unit in bp.
+
+    A chromosome with no scorable p arm is spanned whole by its q arm rather than starting at
+    the centromere, so that no base of the assembly belongs to no unit.  Dropping the short
+    stub in front of the centromere would silently discard any event inside it.
+    """
     spec = BUILDS[species][build]
     if unit in spec["chroms"] and not is_split(species, build, unit):
         return unit, 0, spec["chroms"][unit][0]
     chrom, side = unit[:-1], unit[-1]
+    if side not in ("p", "q") or chrom not in spec["chroms"] or not is_split(species, build, chrom):
+        raise ValueError("%r is not a scorable unit of the %s %s. Units here: %s"
+                         % (unit, species, spec["label"], ", ".join(units(species, build))))
     length, cen = spec["chroms"][chrom]
-    return (chrom, 0, cen) if side == "p" else (chrom, cen, length)
+    if side == "p":
+        return chrom, 0, cen
+    return (chrom, 0, length) if chrom in spec["no_p"] else (chrom, cen, length)
 
 
 def units_of(species: str, build: str, chrom: str) -> List[str]:
@@ -269,7 +279,7 @@ UNIT_NOTES: Dict[str, List[Tuple[str, str, str, str]]] = {
 
 # ---------------------------------------------------------------------------
 # Synthetic examples.  Each encodes a published species signature so that the shipped
-# example file has a known, recognizable answer.  Neither is patient data.
+# example file has a known, recognizable answer.  None of them is patient data.
 # ---------------------------------------------------------------------------
 # Dog: the canine urothelial-carcinoma signature (gain of 13 and 36 with loss of 19), plus
 # loss of 5, which carries TP53, and loss of 12, which carries the DLA class I region.  That

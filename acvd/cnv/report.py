@@ -10,6 +10,7 @@ from ..parts.genome import (BI_ARMED, BUILDS, EXAMPLE_PARTIAL, EXAMPLE_UNIT_VALU
 from ..parts.species import REGULATORY, default_build, species_label
 from ..parts.strategies import STRATEGIES
 from ..parts.tumors import TUMORS
+from ..seqops import count_noun
 from .advice import matching_tumors
 from .analysis import aneuploidy_level
 
@@ -38,9 +39,10 @@ def aneuploidy_report(res: AneuploidyResult, recs: List[Recommendation]) -> str:
                 "copy number" if res.value_type == "cn" else "log2 ratios", res.baseline_desc),
              "Scored units: %s (%d of them)." % (word, n_units(res.species, res.build)),
              "",
-             "Aneuploidy score: %d of %d scorable %s (%d gains, %d losses). Level: %s "
+             "Aneuploidy score: %d of %d scorable %s (%s, %s). Level: %s "
              "(orientation only)."
-             % (res.score, n_units(res.species, res.build), word, res.gains, res.losses,
+             % (res.score, n_units(res.species, res.build), word,
+                count_noun(res.gains, "gain"), count_noun(res.losses, "loss", "losses"),
                 aneuploidy_level(res.score)),
              "Fraction of the covered genome gained or lost: %.0f%%." % res.fga,
              "Gained: " + units_with("gain"),
@@ -136,6 +138,8 @@ def example_cnv_text(species: str = "dog", build: str = "") -> str:
     known in advance: the dog file carries the canine urothelial-carcinoma pattern (gain of
     CFA13 and CFA36 with loss of CFA19) together with the recurrent lymphoma and mast cell
     tumour changes, and the cat file carries the feline mammary-carcinoma prognostic pattern.
+    The horse file carries only the ECA25 Grey-locus gain, because that is the one equine
+    copy-number change with a documented mechanism; its other values are padding.
     """
     build = build or default_build(species)
     values = EXAMPLE_UNIT_VALUES[species]

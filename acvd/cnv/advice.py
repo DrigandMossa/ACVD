@@ -11,9 +11,10 @@ from typing import Dict, List, Optional, Tuple
 from ..model import AneuploidyResult, Config, Recommendation
 from ..parts.genes import GENES
 from ..parts.genome import UNIT_GENES
-from ..parts.species import species_label
+from ..parts.species import species_adj, species_label
 from ..parts.strategies import STRATEGIES, default_promoter
 from ..parts.tumors import TUMORS
+from ..seqops import count_noun
 
 
 # Suggestions offered whatever the copy-number profile shows, because they are the routes
@@ -64,15 +65,23 @@ def recommend(res: AneuploidyResult, tumor: str = "") -> List[Recommendation]:
     calls = {u.unit: u.call for u in res.units}
     recs: List[Recommendation] = []
 
-    def add(strategy: str, gene: str, title: str, reason: str) -> None:
+    def add(strategy: str, gene: str, title: str, reason: str) -> bool:
+        """Add a suggestion. Returns True only if it was actually added.
+
+        Callers that ration their suggestions must check the result: a suggestion that was
+        rejected here, as a duplicate or because the species cannot use it, has to not count
+        against the ration, or a rule that fired earlier silently eats the slot and a real
+        suggestion goes missing.
+        """
         if strategy not in STRATEGIES or species not in STRATEGIES[strategy]["species"]:
-            return
+            return False
         if gene != "Custom" and gene in GENES and species not in GENES[gene][2]:
-            return
+            return False
         if any(r.strategy == strategy and r.gene == gene for r in recs):
-            return
+            return False
         recs.append(Recommendation(strategy, gene, default_promoter(strategy, species),
                                    title, reason))
+        return True
 
     # 1. the tumour type, when it is known, comes first
     if tumor and tumor in TUMORS[species]:
@@ -126,17 +135,16 @@ def recommend(res: AneuploidyResult, tumor: str = "") -> List[Recommendation]:
         if gene not in GENES:
             continue
         if role == "tsg" and calls.get(unit) == "loss" and n_tsg < 2 and GENES[gene][0] <= 3000:
-            n_tsg += 1
-            add("rep", gene, "Replace %s" % gene,
-                "%s is lost and carries the tumour suppressor %s. A whole-chromosome or whole-arm "
-                "loss does not prove the gene is inactive, so confirm with mutation and expression "
-                "data before building around it." % (_unit_label(species, unit), gene))
+            n_tsg += add("rep", gene, "Replace %s" % gene,
+                         "%s is lost and carries the tumour suppressor %s. A whole-chromosome or "
+                         "whole-arm loss does not prove the gene is inactive, so confirm with "
+                         "mutation and expression data before building around it."
+                         % (_unit_label(species, unit), gene))
         elif role == "onc" and calls.get(unit) == "gain" and n_onc < 2:
-            n_onc += 1
-            add("guide", gene, "Knock down %s" % gene,
-                "%s is gained and carries the oncogene %s. Confirm that %s is a dependency in your "
-                "model, and design the guide against the %s sequence."
-                % (_unit_label(species, unit), gene, gene, species_label(species).lower()))
+            n_onc += add("guide", gene, "Knock down %s" % gene,
+                         "%s is gained and carries the oncogene %s. Confirm that %s is a "
+                         "dependency in your model, and design the guide against the %s sequence."
+                         % (_unit_label(species, unit), gene, gene, species_adj(species)))
 
     # 5. a noisy genome argues for warming the tumour up rather than fixing one gene
     if res.score >= 8 or res.wgd_suspected:
@@ -144,7 +152,7 @@ def recommend(res: AneuploidyResult, tumor: str = "") -> List[Recommendation]:
             "This sample carries %d called changes, which is a lot of copy-number disturbance to "
             "correct one gene at a time. Local IL-12 recruits and activates immune cells instead. "
             "Use the %s cytokine and watch for systemic toxicity."
-            % (res.score, species_label(species).lower()))
+            % (res.score, species_adj(species)))
 
     # 6. feline prognostic signature
     if species == "cat" and any(calls.get(u) == d for u, d in
@@ -201,10 +209,11 @@ def matching_tumors(res: AneuploidyResult) -> List[Tuple[str, int, int]]:
 
 def basis_text(res: AneuploidyResult, rec: Recommendation) -> str:
     where = "sample %s, " % res.sample if res.sample else ""
-    return ("Copy-number analysis (%s%s, %s): score %d (%d gains, %d losses), %.0f%% of the "
-            "covered genome altered.\nChosen design: %s (%s). %s"
-            % (where, species_label(res.species).lower(), res.build, res.score, res.gains,
-               res.losses, res.fga, rec.title, rec.gene, rec.reason))
+    return ("Copy-number analysis (%s%s, %s): score %d (%s, %s), %.0f%% of the covered genome "
+            "altered.\nChosen design: %s (%s). %s"
+            % (where, species_label(res.species).lower(), res.build, res.score,
+               count_noun(res.gains, "gain"), count_noun(res.losses, "loss", "losses"),
+               res.fga, rec.title, rec.gene, rec.reason))
 
 
 def config_from_recommendation(cfg: Config, rec: Recommendation, basis: str,

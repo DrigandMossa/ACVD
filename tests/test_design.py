@@ -109,6 +109,19 @@ class Species(unittest.TestCase):
             self.assertTrue(any("will usually not match" in t for t in levels(design, "info")),
                             species)
 
+    def test_a_gene_listed_for_two_species_is_described_with_a_plural(self):
+        design = build_design(Config(species="horse", gene="iCasp9", strategy="sui"))
+        note = next(t for t in levels(design, "warn") if "listed in this library" in t)
+        self.assertIn("for the dog and cat", note)
+        self.assertIn("in those species", note)
+        self.assertNotIn("in that species", note)
+
+    def test_a_gene_listed_for_one_species_keeps_the_singular(self):
+        design = build_design(Config(species="dog", gene="BPV-1 E5", strategy="guide",
+                                     target=TARGET))
+        note = next(t for t in levels(design, "warn") if "listed in this library" in t)
+        self.assertIn("in that species", note)
+
     def test_the_horse_is_told_no_equine_selective_promoter_is_characterized(self):
         design = build_design(Config(species="horse", strategy="flag", gene="CALR"))
         self.assertTrue(any("No equine tumour-upregulated promoter" in t
@@ -141,6 +154,26 @@ class Species(unittest.TestCase):
         # The generic "design it against the horse sequence" line would be wrong here: the
         # sequence to design against is the virus's.
         self.assertFalse([t for t in levels(design, "info") if "will usually not match" in t])
+
+    def test_each_papillomavirus_target_names_its_own_virus_and_its_own_tumour(self):
+        # The sarcoid genes are bovine papillomavirus; EcPV2 is a different virus in a
+        # different tumour. One blanket sentence for both was wrong for EcPV2.
+        wanted = {"BPV-1 E5": ("bovine papillomavirus", "sarcoid"),
+                  "BPV-1 E6": ("bovine papillomavirus", "sarcoid"),
+                  "BPV-1 E7": ("bovine papillomavirus", "sarcoid"),
+                  "EcPV2 E6/E7": ("Equus caballus papillomavirus 2",
+                                  "genital squamous cell carcinoma")}
+        for gene, (virus, lesion) in wanted.items():
+            design = build_design(Config(species="horse", strategy="guide", gene=gene,
+                                         target=TARGET))
+            note = next(t for t in levels(design, "info") if "episome" in t)
+            self.assertIn(virus, note, gene)
+            self.assertIn(lesion, note, gene)
+        ecpv2 = build_design(Config(species="horse", strategy="guide", gene="EcPV2 E6/E7",
+                                    target=TARGET))
+        note = next(t for t in levels(ecpv2, "info") if "episome" in t)
+        self.assertNotIn("bovine", note)
+        self.assertNotIn("sarcoid", note)
 
     def test_a_host_gene_guide_in_a_horse_gets_the_ordinary_species_note_instead(self):
         design = build_design(Config(species="horse", strategy="guide", gene="STX17",

@@ -6,7 +6,8 @@ on that tumour points to, a note saying what that work is, and the chromosome-le
 signature reported for it, which the aneuploidy analysis can check the sample against.
 
 The signature is a list of (unit, direction) pairs in the species' own karyotype
-coordinates: whole chromosomes for the dog, arms for the cat.
+coordinates: whole chromosomes for the dog and the horse, arms for the cat.  A tumour with
+no reported signature carries an empty list rather than a guess.
 """
 
 from typing import Dict, List, Tuple

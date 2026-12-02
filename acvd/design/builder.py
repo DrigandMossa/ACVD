@@ -181,10 +181,12 @@ def build_design(cfg: Config) -> Design:
     # species checks
     if lib_name and lib_name != "Custom" and species not in gene_info[2]:
         offered = " and ".join(species_label(s).lower() for s in gene_info[2])
-        msgs.append(("warn", "%s is listed in this library for the %s, not the %s. The veterinary work "
-                             "behind it is in that species, so check that the target exists and is "
+        msgs.append(("warn", "%s is listed in this library for the %s, not the %s. The veterinary "
+                             "work behind it is in %s, so check that the target exists and is "
                              "expressed in the %s before going further."
-                     % (lib_name, offered, label.lower(), label.lower())))
+                     % (lib_name, offered, label.lower(),
+                        "those species" if len(gene_info[2]) > 1 else "that species",
+                        label.lower())))
     if prom in PROMOTER_SPECIES and species not in PROMOTER_SPECIES[prom]:
         where = " and ".join(species_label(s).lower() for s in PROMOTER_SPECIES[prom])
         msgs.append(("warn", "The %s promoter has only been characterized in the %s. Confirm it is "
@@ -201,12 +203,13 @@ def build_design(cfg: Config) -> Design:
                              "activity in %s tumour and normal cells before you trust the "
                              "selectivity." % (species_adj(species), species_adj(species))))
     if is_guide and gene in VIRAL_TARGETS:
-        msgs.append(("info", "%s is a papillomavirus gene, and in an equine sarcoid the "
-                             "bovine papillomavirus genome stays an episome rather than "
-                             "integrating into horse DNA. A guide against it therefore cuts viral "
-                             "sequence and not the host genome, which is the cleanest selectivity "
-                             "available here. Confirm the episomal state in your own lesions: the "
-                             "guide gives no protection if the virus has integrated." % gene))
+        virus, lesion = VIRAL_TARGETS[gene]
+        msgs.append(("info", "%s is a papillomavirus gene, and in %s the %s genome stays an "
+                             "episome rather than integrating into horse DNA. A guide against it "
+                             "therefore cuts viral sequence and not the host genome, which is the "
+                             "cleanest selectivity available here. Confirm the episomal state in "
+                             "your own lesions: the guide gives no protection if the virus has "
+                             "integrated." % (gene, lesion, virus)))
     elif is_guide:
         msgs.append(("info", "Design the guide against the %s sequence: a guide taken from human or "
                              "mouse work will usually not match." % label.lower()))
