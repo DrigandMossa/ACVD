@@ -272,6 +272,44 @@ class CopyNumberFiles(unittest.TestCase):
             self.assertTrue(os.path.basename(paths[0]).startswith("sample_"))
 
 
+class WhoseSequenceIsIt(unittest.TestCase):
+    """The summary credits the user's own sequence. It must do so because the sequence came
+    from them, not because it happens to contain no ambiguous base."""
+
+    @staticmethod
+    def feature_line(design, fid):
+        return next(l for l in to_summary(design).split("\n") if l.startswith(fid))
+
+    def test_a_pasted_sequence_containing_an_n_is_still_credited(self):
+        # This used to lose the credit, and then the closing paragraph told the reader to
+        # supply a sequence they had already supplied.
+        seq = "ATG" + "GCT" * 100 + "GCN" + "GCT" * 100 + "TAA"
+        design = build_design(Config(species="dog", strategy="rep", gene="Custom",
+                                     sequence=seq))
+        self.assertIn("(your sequence)", self.feature_line(design, "goi"))
+
+    def test_a_clean_pasted_sequence_is_credited(self):
+        design = build_design(Config(species="dog", strategy="rep", gene="Custom",
+                                     sequence="ATG" + "GCT" * 200 + "TAA"))
+        self.assertIn("(your sequence)", self.feature_line(design, "goi"))
+
+    def test_a_placeholder_is_not_credited(self):
+        design = build_design(Config(species="dog", strategy="rep", gene="TP53"))
+        self.assertNotIn("(your sequence)", self.feature_line(design, "goi"))
+
+    def test_a_guide_is_credited_only_when_a_target_was_given(self):
+        given = build_design(Config(species="dog", strategy="guide", gene="MYC",
+                                    target="GTTGGAGCTGATGGCGTAGG"))
+        self.assertIn("(your sequence)", self.feature_line(given, "guide"))
+        blank = build_design(Config(species="dog", strategy="guide", gene="MYC"))
+        self.assertNotIn("(your sequence)", self.feature_line(blank, "guide"))
+
+    def test_an_override_is_credited_even_if_it_is_all_ambiguous(self):
+        design = build_design(Config(species="dog", strategy="rep", gene="TP53",
+                                     overrides={"pa": "N" * 60}))
+        self.assertIn("(your sequence)", self.feature_line(design, "pa"))
+
+
 class ExampleFiles(unittest.TestCase):
     def test_every_species_example_is_parseable_and_labelled_synthetic(self):
         for species in SPECIES_ORDER:

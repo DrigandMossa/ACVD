@@ -12,7 +12,10 @@ def to_summary(d: Design) -> str:
                 format(d.total, ",")),
              "", "%-8s %-14s %7s  %s" % ("id", "position", "bp", "element")]
     for f in d.features:
-        note = "  (your sequence)" if f.custom or f.id in ("goi", "guide") and "N" not in f.seq else ""
+        # f.custom is set when the sequence came from the user, either as --seq/--target or as
+        # an --override.  It used to be inferred from the absence of N, which quietly withheld
+        # the credit from a pasted sequence that contained a single ambiguous base.
+        note = "  (your sequence)" if f.custom else ""
         lines.append("%-8s %-14s %7d  %s%s" % (f.id, "%d..%d" % (f.start, f.end), f.length, f.name, note))
     lines += ["", "Design checks"] + ["  [%s] %s" % (lv, tx) for lv, tx in d.messages]
     if d.basis:

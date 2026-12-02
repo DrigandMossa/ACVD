@@ -86,6 +86,21 @@ class Shape(unittest.TestCase):
         self.assertNotIn("vaccine", {o.arrangement for o in rank().options})
 
 
+class CapacityOfAVectorWithNoLimit(unittest.TestCase):
+    def test_scoring_the_plasmid_for_capacity_says_why_it_cannot_be(self):
+        # The plasmid has no packaging limit, which is why it is left out of the ranking.
+        # Asking for its capacity score used to raise a bare KeyError from a table lookup.
+        from acvd.ranking.scoring import capacity_points
+        with self.assertRaises(ValueError) as caught:
+            capacity_points("plasmid", 5000)
+        self.assertIn("no packaging limit", str(caught.exception))
+
+    def test_the_plasmid_is_never_among_the_ranked_vectors(self):
+        from acvd.ranking.tables import RANKED_VECTORS
+        for species, vectors in RANKED_VECTORS.items():
+            self.assertNotIn("plasmid", vectors, species)
+
+
 class Promoters(unittest.TestCase):
     def test_the_selective_layout_uses_the_species_promoter(self):
         dog = rank(strategy="sui", gene="HSV-TK")
@@ -109,7 +124,20 @@ class Promoters(unittest.TestCase):
     def test_the_horse_is_told_its_selective_promoter_is_borrowed(self):
         res = rank(species="horse", strategy="sui", gene="HSV-TK")
         option = next(o for o in res.options if o.config.promoter == "hTERT")
-        self.assertIn("No horse tumour-upregulated promoter", option.generated_because)
+        self.assertIn("No equine tumour-upregulated promoter", option.generated_because)
+
+    def test_the_ranking_and_the_design_check_word_that_fact_the_same_way(self):
+        # The same fact reaches the reader twice, in the ranking and in the design checks of
+        # the file it writes. They used to disagree -- "No cat ..." against "No feline ..." --
+        # which reads like two different findings about two different things.
+        from acvd.design import build_design
+        for species, adjective in (("cat", "feline"), ("horse", "equine")):
+            res = rank(species=species, strategy="sui", gene="HSV-TK")
+            option = next(o for o in res.options if o.config.promoter == "hTERT")
+            design = build_design(option.config)
+            phrase = "No %s tumour-upregulated promoter has been characterized" % adjective
+            self.assertIn(phrase, option.generated_because, species)
+            self.assertIn(phrase, " ".join(m[1] for m in design.messages), species)
 
 
 class Scores(unittest.TestCase):

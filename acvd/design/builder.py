@@ -68,8 +68,8 @@ def build_design(cfg: Config) -> Design:
     feats: List[Feature] = []
     cassette = False
 
-    def add(fid, name, kind, length, seq=None):
-        feats.append(Feature(fid, name, kind, length, seq, cassette))
+    def add(fid, name, kind, length, seq=None, mine=False):
+        feats.append(Feature(fid, name, kind, length, seq, cassette, mine))
 
     if vector == "lenti":
         add("ltr5", "5' LTR", "ltr", 634)
@@ -94,17 +94,19 @@ def build_design(cfg: Config) -> Design:
     if is_guide:
         n = target or "N" * (20 if sgrna else 21)
         hairpin = n + SGRNA_SCAFFOLD if sgrna else n + SHRNA_LOOP + revcomp(n)
-        add("guide", gene + (" sgRNA" if sgrna else " shRNA"), "guide", len(hairpin), hairpin)
+        add("guide", gene + (" sgRNA" if sgrna else " shRNA"), "guide", len(hairpin), hairpin,
+            mine=bool(target))
         add("term", "Pol III terminator", "polya", 6, "TTTTTT")
     elif is_car:
         add("lead", "CD8a signal peptide", "tag", 63)
-        add("goi", "anti-%s scFv" % gene, "cds", len(insert) or gene_info[0], insert or None)
+        add("goi", "anti-%s scFv" % gene, "cds", len(insert) or gene_info[0], insert or None,
+            mine=bool(insert))
         add("hinge", hinge, "tag", HINGES[hinge])
         if costim != "none":
             add("costim", costim + " costimulatory domain", "tag", COSTIM[costim])
         add("cd3z", "CD3zeta signaling domain", "tag", 336)
     else:
-        add("goi", gene, "cds", len(insert) or gene_info[0], insert or None)
+        add("goi", gene, "cds", len(insert) or gene_info[0], insert or None, mine=bool(insert))
 
     if tag != "none":
         add("tag", tag + " tag", "tag", len(TAGS[tag]), TAGS[tag])

@@ -6,7 +6,7 @@ from typing import List, Optional, Tuple
 from ..model import Config
 from ..parts.elements import PROMOTER_SPECIES, PROMOTERS
 from ..parts.genes import GENES
-from ..parts.species import species_label
+from ..parts.species import species_adj, species_label
 from ..parts.strategies import strategies_for
 from ..seqops import clean_sequence, pick
 from .model import InsertProfile
@@ -98,6 +98,12 @@ def profile_insert(cfg: Config) -> InsertProfile:
 
 
 def capacity_points(vector: str, cassette: int) -> Tuple[int, bool, str, str]:
+    if vector not in CAPACITY:
+        # The plasmid is the one that lands here: it has no packaging limit, so there is no
+        # capacity to score it on, which is why it is left out of the ranking altogether.
+        # Say that rather than raising a bare KeyError from the table lookup.
+        raise ValueError("%r has no packaging limit, so capacity cannot be scored for it. "
+                         "Vectors with a limit: %s." % (vector, ", ".join(CAPACITY)))
     limit, limit_text = CAPACITY[vector]
     util = cassette / limit
     if util <= 0.75:
@@ -214,7 +220,7 @@ def arrangement_rationale(species: str, strategy: str, arr: str, vector: str, ca
         else:
             head += ("No %s tumour-upregulated promoter has been characterized, so this is a "
                      "cross-species stand-in that has to be measured in %s cells. "
-                     % (species_label(species).lower(), species_label(species).lower()))
+                     % (species_adj(species), species_adj(species)))
         if STRATEGY_NEEDS[strategy][0] > 0:
             return head + "This strategy rewards tumour-restricted expression. " + \
                 STRATEGY_NEEDS[strategy][3]

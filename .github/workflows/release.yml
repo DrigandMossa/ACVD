@@ -46,12 +46,18 @@ jobs:
           "$BIN" --version
           "$BIN" --list > /dev/null
           "$BIN" --species cat --list > /dev/null
-          "$BIN" --example-cnv dog.tsv
-          "$BIN" --cnv dog.tsv --out out > /dev/null
-          test -f out/dog_aneuploidy.txt
-          "$BIN" --species cat --example-cnv cat.tsv
-          "$BIN" --species cat --cnv cat.tsv --out out > /dev/null
-          test -f out/cat_aneuploidy.txt
+          "$BIN" --species horse --list > /dev/null
+          for SP in dog cat horse; do
+            "$BIN" --species "$SP" --example-cnv "$SP.tsv"
+            "$BIN" --species "$SP" --cnv "$SP.tsv" --out out > /dev/null
+            test -f "out/${SP}_aneuploidy.txt"
+          done
+          # the horse report must state the karyotype limitation, and must not borrow the
+          # dog's wording for it
+          grep -q "bi-armed" out/horse_aneuploidy.txt
+          ! grep -q "acrocentric" out/horse_aneuploidy.txt
+          "$BIN" --species horse --tumor sarcoid --strategy guide --gene "BPV-1 E5" \
+            --target GTTGGAGCTGATGGCGTAGG --out out > /dev/null
           "$BIN" --gene TP53 --out out > /dev/null
           test -f out/pLV-dog-EF1a_TP53.gb
           "$BIN" --gene TP53 --setting "in vivo" --rank --out out > /dev/null

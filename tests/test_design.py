@@ -52,6 +52,33 @@ class Backbone(unittest.TestCase):
             self.assertEqual(got[-2:], ["res", "ori"], vector)
 
 
+class AssumptionsTheCodeRestsOn(unittest.TestCase):
+    """Two places take a shortcut that is only valid while a data table stays as it is.
+    If the table changes, the shortcut goes wrong quietly, so it is asserted here."""
+
+    def test_every_restriction_site_is_palindromic(self):
+        # check_insert scans one strand only. That finds every site of a palindromic
+        # recogniser and exactly half the sites of a non-palindromic one, so adding an
+        # enzyme like BsmBI would silently under-report. Make it fail loudly instead.
+        from acvd.parts.enzymes import RESTRICTION_SITES
+        from acvd.seqops import revcomp
+        for enzyme, site in RESTRICTION_SITES.items():
+            self.assertEqual(site, revcomp(site),
+                             "%s (%s) is not palindromic, so a one-strand scan would miss "
+                             "half of its sites" % (enzyme, site))
+
+    def test_the_strong_layout_is_built_first_wherever_a_compact_one_exists(self):
+        # The ranking describes the compact layout as saving so many bp "compared with the
+        # strong layout", and it gets that reference from whichever arrangement it built
+        # first for the vector. That is only the strong layout because strong is listed
+        # first; if it stopped being first the saving would be measured against the wrong
+        # thing and the sentence would be false.
+        from acvd.ranking.tables import ARRANGEMENTS_BY_STRATEGY
+        for strategy, arrangements in ARRANGEMENTS_BY_STRATEGY.items():
+            if "compact" in arrangements:
+                self.assertEqual(arrangements[0], "strong", strategy)
+
+
 class Species(unittest.TestCase):
     def test_the_species_reaches_the_design_and_its_name(self):
         design = build_design(Config(species="cat", gene="TP53"))
