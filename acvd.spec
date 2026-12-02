@@ -13,7 +13,9 @@ console build both modes work; the cost is a console window behind the designer.
 """
 
 a = Analysis(
-    ["acvd/__main__.py"],
+    # acvd_launch.py, not acvd/__main__.py: PyInstaller runs its entry script with no parent
+    # package, so the relative import in __main__.py made the binary die on startup.
+    ["acvd_launch.py"],
     pathex=[],
     binaries=[],
     datas=[],
