@@ -119,5 +119,18 @@ jobs:
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
               --title "ACVD ${TAG#v}" --generate-notes
           fi
-          gh release upload "$TAG" downloaded/* --clobber --repo "$GITHUB_REPOSITORY"
+          # Uploading straight after creating a release answers 404 for a few seconds while
+          # the release propagates, so retry rather than failing the build for a race.
+          for attempt in 1 2 3 4 5 6; do
+            if gh release upload "$TAG" downloaded/* --clobber --repo "$GITHUB_REPOSITORY"; then
+              break
+            fi
+            if [ "$attempt" = 6 ]; then
+              echo "::error::could not upload the binaries to $TAG"
+              exit 1
+            fi
+            echo "upload attempt $attempt failed; waiting for the release to propagate"
+            sleep 10
+          done
           echo "published: $(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url -q .url)"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name'
