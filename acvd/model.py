@@ -6,7 +6,7 @@ from typing import Dict, List, Optional, Tuple
 
 @dataclass
 class Config:
-    species: str = "dog"          # dog or cat; decides genes, promoters, vectors and genome
+    species: str = "dog"          # dog, cat or horse; decides genes, promoters, vectors, genome
     vector: str = "lenti"
     strategy: str = "rep"
     tumor: str = ""               # tumour type key, for the species-specific guidance

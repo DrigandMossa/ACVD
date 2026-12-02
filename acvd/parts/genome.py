@@ -1,19 +1,30 @@
-"""Dog and cat genome coordinates, and the cancer-gene annotations used by the analysis.
+"""Genome coordinates per species, and the cancer-gene annotations used by the analysis.
 
-Chromosome lengths are the assembly values: CanFam3.1 (canFam3) for the dog and
-Felis_catus_9.0 (felCat9) for the cat.
+Chromosome lengths are the assembly values: CanFam3.1 (canFam3) for the dog,
+Felis_catus_9.0 (felCat9) for the cat and EquCab3.0 (equCab3) for the horse.
 
-Karyotypes differ, so the unit that gets scored differs:
+What gets scored is decided per chromosome, not per species, because the three karyotypes
+are three different cases:
 
-  dog   every autosome is acrocentric, so there is no short arm to score and the unit is the
-        whole chromosome: 1 to 38, 38 units.
-  cat   most autosomes are bi-armed, so the unit is the arm: A1p, A1q and so on.  The feline
-        centromere positions here are the centromere gaps annotated in felCat9 itself.  F1
-        and F2 carry their centromere at the start of the assembly, so they have no scorable
-        p arm and only their q arms are counted: 34 units.
+  dog     every autosome is acrocentric, so there is no short arm to score and the unit is
+          the whole chromosome: 1 to 38, 38 units.
+  cat     most autosomes are bi-armed, so the unit is the arm: A1p, A1q and so on.  The
+          feline centromere positions here are the centromere gaps annotated in felCat9
+          itself.  F1 and F2 carry their centromere at the start of the assembly, so they
+          have no scorable p arm and only their q arms are counted: 34 units.
+  horse   a mixed karyotype: ECA1 to ECA13 are bi-armed and ECA14 to ECA31 are acrocentric.
+          EquCab3.0 annotates no centromere positions at all, so there are no coordinates
+          to split the bi-armed chromosomes on and all 31 are scored whole.  Which ones are
+          bi-armed is recorded in BI_ARMED so the report can say that plainly instead of
+          leaving the reader to assume the horse is like the dog.
+
+A chromosome whose centromere is None is scored as one whole-chromosome unit; a chromosome
+with a centromere is split into a p and a q arm.  Supplying a centromere for a horse
+chromosome would move it to arm scoring with no code change, which is the point of keeping
+the decision per chromosome.
 """
 
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 
 # ---------------------------------------------------------------------------
@@ -46,12 +57,27 @@ _FELCAT9 = {
 # F1 and F2 place the centromere at the start of the assembly, so there is no p arm to score.
 _CAT_NO_P_ARM = {"F1", "F2"}
 
+# ---------------------------------------------------------------------------
+# Horse: EquCab3.0.  Centromere is None for every autosome, which is a property of the
+# assembly rather than of the karyotype: EquCab3.0 annotates no centromere positions, so
+# there is nothing to split the bi-armed chromosomes on.  ECA1 to ECA13 are nonetheless
+# bi-armed, and BI_ARMED below records that.
+# ---------------------------------------------------------------------------
+_EQUCAB3 = {
+    "1": 188260577, "2": 121350024, "3": 121351753, "4": 109462549, "5": 96759418,
+    "6": 87230776, "7": 100787686, "8": 97563019, "9": 85793548, "10": 85155674,
+    "11": 61676917, "12": 36992759, "13": 43784481, "14": 94600235, "15": 92851403,
+    "16": 88962352, "17": 80722430, "18": 82641348, "19": 62681739, "20": 65343332,
+    "21": 58984458, "22": 50928189, "23": 55556184, "24": 48288683, "25": 40282968,
+    "26": 43147642, "27": 40254690, "28": 47348498, "29": 34776120, "30": 31395959,
+    "31": 26001039,
+}
+
 
 BUILDS: Dict[str, Dict[str, dict]] = {
     "dog": {
         "canFam3": dict(
             label="CanFam3.1 (canFam3)",
-            mode="chromosome",
             chroms={c: (n, None) for c, n in _CANFAM3.items()},
             no_p=set(),
         ),
@@ -59,11 +85,26 @@ BUILDS: Dict[str, Dict[str, dict]] = {
     "cat": {
         "felCat9": dict(
             label="Felis_catus_9.0 (felCat9)",
-            mode="arm",
             chroms=dict(_FELCAT9),
             no_p=set(_CAT_NO_P_ARM),
         ),
     },
+    "horse": {
+        "equCab3": dict(
+            label="EquCab3.0 (equCab3)",
+            chroms={c: (n, None) for c, n in _EQUCAB3.items()},
+            no_p=set(),
+        ),
+    },
+}
+
+
+# Chromosomes that carry two arms in the karyotype, whether or not the assembly gives a
+# centromere position to split them on.  Used only to explain the limits of a call.
+BI_ARMED: Dict[str, set] = {
+    "dog": set(),                                     # every canine autosome is acrocentric
+    "cat": set(_FELCAT9) - _CAT_NO_P_ARM,             # every feline autosome but F1 and F2
+    "horse": {str(i) for i in range(1, 14)},          # ECA1 to ECA13
 }
 
 
@@ -75,17 +116,31 @@ def chrom_order(species: str, build: str) -> List[str]:
     return list(BUILDS[species][build]["chroms"])
 
 
+def centromere(species: str, build: str, chrom: str) -> Optional[int]:
+    """The centromere position of one chromosome, or None when the assembly gives none."""
+    return BUILDS[species][build]["chroms"][chrom][1]
+
+
+def is_split(species: str, build: str, chrom: str) -> bool:
+    """True when this chromosome is scored as two arms rather than as a whole."""
+    return centromere(species, build, chrom) is not None
+
+
 def units(species: str, build: str) -> List[str]:
-    """The scorable units of the karyotype, in chromosome order."""
+    """The scorable units of the karyotype, in chromosome order.
+
+    A chromosome with a centromere position contributes its arms; one without contributes
+    itself.  The two can be mixed inside one species.
+    """
     spec = BUILDS[species][build]
     out: List[str] = []
     for chrom in spec["chroms"]:
-        if spec["mode"] == "chromosome":
+        if not is_split(species, build, chrom):
             out.append(chrom)
-        else:
-            if chrom not in spec["no_p"]:
-                out.append(chrom + "p")
-            out.append(chrom + "q")
+            continue
+        if chrom not in spec["no_p"]:
+            out.append(chrom + "p")
+        out.append(chrom + "q")
     return out
 
 
@@ -93,10 +148,20 @@ def n_units(species: str, build: str) -> int:
     return len(units(species, build))
 
 
+def unit_mode(species: str, build: str) -> str:
+    """'chromosome', 'arm' or 'mixed', depending on how the chromosomes are scored."""
+    split = [is_split(species, build, c) for c in BUILDS[species][build]["chroms"]]
+    if all(split):
+        return "arm"
+    if not any(split):
+        return "chromosome"
+    return "mixed"
+
+
 def unit_span(species: str, build: str, unit: str) -> Tuple[str, int, int]:
     """(chromosome, start, end) of a unit in bp."""
     spec = BUILDS[species][build]
-    if spec["mode"] == "chromosome":
+    if unit in spec["chroms"] and not is_split(species, build, unit):
         return unit, 0, spec["chroms"][unit][0]
     chrom, side = unit[:-1], unit[-1]
     length, cen = spec["chroms"][chrom]
@@ -127,6 +192,10 @@ UNIT_GENES: Dict[str, Dict[str, Tuple[str, str]]] = {
     # Feline copy-number work reports regions rather than single driver genes, so the gene
     # table is empty for the cat and the guidance comes from UNIT_NOTES below.
     "cat": {},
+    "horse": {
+        "STX17": ("25", "onc"),      # ECA25, the Grey locus; around 6.58 Mb
+        "NR4A3": ("25", "onc"),      # ECA25, immediately next to STX17 and co-overexpressed
+    },
 }
 
 
@@ -185,6 +254,16 @@ UNIT_NOTES: Dict[str, List[Tuple[str, str, str, str]]] = {
         ("B2q", "loss", "chromosome B2 material",
          "Loss of B2 material has been reported in feline mammary tumours."),
     ],
+    "horse": [
+        ("25", "gain", "STX17 and NR4A3, the Grey locus (ECA25)",
+         "Greying with age in horses is caused by an intronic copy-number variation in STX17 on "
+         "ECA25: a 4.6 kb tandem duplication in intron 6 that acts as a cis-regulatory element "
+         "and overexpresses both STX17 and the neighbouring NR4A3. Grey alleles carry two or "
+         "three copies, and further copy-number expansion of the duplication has been reported "
+         "in melanoma tissue from grey horses, so a gain here in a melanoma sample is expected "
+         "rather than surprising. Grey horses are predisposed to melanoma, with up to 80% "
+         "affected in their lifetime."),
+    ],
 }
 
 
@@ -200,7 +279,12 @@ EXAMPLE_UNIT_VALUES: Dict[str, Dict[str, float]] = {
     "dog": {"13": 0.60, "36": 0.45, "19": -0.55, "5": -0.50, "12": -0.45},
     # Cat: the feline mammary-carcinoma prognostic signature.
     "cat": {"B1p": -0.55, "B4p": 0.50, "F2q": 0.45, "B2p": -0.45, "A1q": 0.40},
+    # Horse: a gain over ECA25, which carries the Grey locus and is where copy-number
+    # expansion has been reported in grey-horse melanoma tissue. The other two values are
+    # there only to give the analysis something to centre on and are not a published
+    # signature; no equine tumour copy-number signature has been established.
+    "horse": {"25": 0.55, "8": 0.40, "19": -0.45},
 }
 
 # One unit per species is only partly altered, so it stays uncalled and exercises the rule.
-EXAMPLE_PARTIAL: Dict[str, str] = {"dog": "7", "cat": "C1q"}
+EXAMPLE_PARTIAL: Dict[str, str] = {"dog": "7", "cat": "C1q", "horse": "14"}

@@ -3,7 +3,8 @@ import tempfile
 import unittest
 
 from acvd.model import Config
-from acvd.parts import CAPACITY, PROMOTERS, STRATEGIES, strategies_for
+from acvd.parts import (CAPACITY, PROMOTERS, SPECIES_ORDER, STRATEGIES,
+                        strategies_for)
 from acvd.ranking import (RANKED_VECTORS, arrangement_promoter, compare_line, config_for_option,
                           explain_option, explain_option_parts, fit_text, modification_parts,
                           options_report, options_table, parse_explain, profile_insert,
@@ -34,8 +35,13 @@ class Shape(unittest.TestCase):
         self.assertEqual({o.vector for o in res.options}, {"lenti", "aav"})
         self.assertEqual(len(res.options), 2 * len(ARRANGEMENTS_BY_STRATEGY["rep"]))
 
+    def test_the_horse_has_no_canine_adenovirus_option_either(self):
+        res = rank(species="horse", gene="TP53")
+        self.assertEqual({o.vector for o in res.options}, {"lenti", "aav"})
+        self.assertEqual(len(res.options), 2 * len(ARRANGEMENTS_BY_STRATEGY["rep"]))
+
     def test_the_plasmid_is_never_offered_because_it_has_no_capacity_to_score(self):
-        for species in ("dog", "cat"):
+        for species in SPECIES_ORDER:
             res = rank(species=species, gene="TP53")
             self.assertNotIn("plasmid", {o.vector for o in res.options}, species)
 
@@ -48,7 +54,7 @@ class Shape(unittest.TestCase):
         self.assertEqual(len({o.key for o in res.options}), len(res.options))
 
     def test_the_species_is_recorded_on_the_result_and_on_every_design(self):
-        for species in ("dog", "cat"):
+        for species in SPECIES_ORDER:
             res = rank(species=species, gene="TP53")
             self.assertEqual(res.species, species)
             for o in res.options:
@@ -56,7 +62,7 @@ class Shape(unittest.TestCase):
                 self.assertEqual(o.config.species, species)
 
     def test_every_strategy_of_every_species_can_be_ranked(self):
-        for species in ("dog", "cat"):
+        for species in SPECIES_ORDER:
             for strategy in strategies_for(species):
                 gene = STRATEGIES[strategy]["genes"][0]
                 target = "GTTGGAGCTGATGGCGTAGG" if strategy == "guide" else ""
@@ -89,15 +95,21 @@ class Promoters(unittest.TestCase):
         self.assertNotIn("cTERT", {o.config.promoter for o in cat.options})
 
     def test_every_option_promoter_is_in_the_catalogue(self):
-        for species in ("dog", "cat"):
+        for species in SPECIES_ORDER:
             for o in rank(species=species, gene="TP53").options:
                 self.assertIn(o.config.promoter, PROMOTERS, (species, o.key))
 
     def test_arrangement_promoter_resolves_the_species_dependent_layout(self):
         self.assertEqual(arrangement_promoter("selective", "dog"), "cTERT")
         self.assertEqual(arrangement_promoter("selective", "cat"), "hTERT")
+        self.assertEqual(arrangement_promoter("selective", "horse"), "hTERT")
         self.assertEqual(arrangement_promoter("strong", "cat"), "EF1a")
         self.assertIsNone(arrangement_promoter("standard", "dog"))
+
+    def test_the_horse_is_told_its_selective_promoter_is_borrowed(self):
+        res = rank(species="horse", strategy="sui", gene="HSV-TK")
+        option = next(o for o in res.options if o.config.promoter == "hTERT")
+        self.assertIn("No horse tumour-upregulated promoter", option.generated_because)
 
 
 class Scores(unittest.TestCase):
@@ -262,6 +274,21 @@ class Text(unittest.TestCase):
 
     def test_the_summary_tells_the_cat_apart_from_the_dog(self):
         self.assertIn("Species: Cat", ranking_summary(rank(species="cat", gene="TP53")))
+
+    def test_the_summary_names_the_horse(self):
+        self.assertIn("Species: Horse", ranking_summary(rank(species="horse", gene="TP53")))
+
+    def test_the_aav_immunity_note_is_the_species_own_survey_result(self):
+        wanted = {"dog": "pooled dog serum", "cat": "Swiss cantons", "horse": "AAV5"}
+        for species, phrase in wanted.items():
+            res = rank(species=species, gene="TP53")
+            aav = next(o for o in res.options if o.vector == "aav")
+            text = explain_option(res, aav.rank)
+            self.assertIn(phrase, text, species)
+        # and each species gets only its own
+        horse = rank(species="horse", gene="TP53")
+        aav = next(o for o in horse.options if o.vector == "aav")
+        self.assertNotIn("Swiss cantons", explain_option(horse, aav.rank))
 
     def test_the_table_has_a_header_and_one_row_per_option(self):
         rows = options_table(self.res).splitlines()

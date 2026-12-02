@@ -64,11 +64,12 @@ def print_catalog(species: str = "dog") -> None:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="acvd",
-        description="Animal cancer gene therapy viral vector designer for dogs and cats.",
+        description="Animal cancer gene therapy viral vector designer for dogs, cats and horses.",
         epilog="Run with no arguments to open the graphical window. Use --list, or "
-               "--species cat --list, to see what is available for a species.")
-    p.add_argument("--species", default="dog", help="dog or cat (default: dog). Decides the genes, "
-                                                    "promoters, vectors and genome build on offer")
+               "--species horse --list, to see what is available for a species.")
+    p.add_argument("--species", default="dog", help="dog, cat or horse (default: dog). Decides the "
+                                                    "genes, promoters, vectors and genome build on "
+                                                    "offer")
     p.add_argument("--gui", action="store_true", help="open the graphical window (the default with "
                                                       "no arguments)")
     p.add_argument("--wizard", action="store_true", help="answer text prompts instead of using the "
@@ -76,8 +77,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--list", action="store_true", help="list the catalogue for the species, then exit")
     p.add_argument("--vector", default="lenti", help="lenti, aav, plasmid, or cav2 for the dog "
                                                      "(default: lenti)")
-    p.add_argument("--strategy", default="rep", help="rep, sui, cyt, flag, car, guide, model, or "
-                                                     "xeno for the dog (default: rep)")
+    p.add_argument("--strategy", default="rep", help="rep, sui, cyt, flag, guide, model, xeno for "
+                                                     "the dog and horse, or car for the dog and "
+                                                     "cat (default: rep)")
     p.add_argument("--tumor", default="", help="tumour type, for the species-specific guidance and "
                                                "its reported copy-number signature (see --list)")
     p.add_argument("--gene", default="", help="gene or antigen name (library entry or any custom name)")

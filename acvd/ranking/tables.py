@@ -6,7 +6,8 @@ from ..parts.elements import CAPACITY, VECTOR_LABELS
 # Which vectors get ranked, per species.  The plasmid is left out because it has no
 # packaging limit and so cannot be compared on capacity; canine adenovirus is ranked for
 # the dog only, since there is no feline equivalent in the library.
-RANKED_VECTORS = {"dog": ["lenti", "aav", "cav2"], "cat": ["lenti", "aav"]}
+RANKED_VECTORS = {"dog": ["lenti", "aav", "cav2"], "cat": ["lenti", "aav"],
+                  "horse": ["lenti", "aav"]}
 
 
 VECTOR_SHORT = {"lenti": "Lenti", "aav": "AAV", "cav2": "CAV2", "plasmid": "Plasmid"}
@@ -57,7 +58,7 @@ ARRANGEMENT_ORDER = ["strong", "compact", "selective", "tcell", "vaccine", "stan
 # The tumour-upregulated promoter offered for each species.  The canine TERT promoter is the
 # best characterized of the canine options; no feline promoter has been characterized, so
 # hTERT stands in and the design carries a warning saying so.
-SELECTIVE_PROMOTER = {"dog": "cTERT", "cat": "hTERT"}
+SELECTIVE_PROMOTER = {"dog": "cTERT", "cat": "hTERT", "horse": "hTERT"}
 
 
 ARRANGEMENTS_BY_STRATEGY = {
@@ -166,10 +167,7 @@ SAFETY = {"aav": (10, "mostly episomal",
 
 
 VECTOR_NOTES = {
-    "aav": ["Pre-existing antibodies to AAV capsids can block delivery, and they differ between "
-            "dogs and cats and between regions. Screen the patient's serum against the capsid you "
-            "plan to use.",
-            "High systemic AAV doses have been linked to liver toxicity, so local delivery or lower "
+    "aav": ["High systemic AAV doses have been linked to liver toxicity, so local delivery or lower "
             "doses are preferred where possible.",
             "Self-complementary AAV roughly halves the capacity (not modelled here)."],
     "lenti": ["Production needs packaging plasmids and biosafety approval.",

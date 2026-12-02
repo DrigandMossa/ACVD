@@ -4,7 +4,7 @@ import re
 from typing import List, Optional, Tuple
 
 from ..model import Config
-from ..parts.elements import PROMOTERS
+from ..parts.elements import PROMOTER_SPECIES, PROMOTERS
 from ..parts.genes import GENES
 from ..parts.species import species_label
 from ..parts.strategies import strategies_for
@@ -208,12 +208,13 @@ def arrangement_rationale(species: str, strategy: str, arr: str, vector: str, ca
     if arr == "selective":
         promoter = arrangement_promoter(arr, species)
         head = "Generated to restrict expression to tumour cells, using %s. " % promoter
-        if species == "cat":
-            head += ("No feline tumour-upregulated promoter has been characterized, so this is a "
-                     "cross-species stand-in that has to be measured in feline cells. ")
-        else:
+        if promoter in PROMOTER_SPECIES and species in PROMOTER_SPECIES[promoter]:
             head += ("The canine TERT promoter drove expression in canine telomerase-positive "
                      "tumour lines but not in normal canine cells. ")
+        else:
+            head += ("No %s tumour-upregulated promoter has been characterized, so this is a "
+                     "cross-species stand-in that has to be measured in %s cells. "
+                     % (species_label(species).lower(), species_label(species).lower()))
         if STRATEGY_NEEDS[strategy][0] > 0:
             return head + "This strategy rewards tumour-restricted expression. " + \
                 STRATEGY_NEEDS[strategy][3]

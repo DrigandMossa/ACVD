@@ -6,7 +6,7 @@ import re
 from typing import List, Tuple
 
 from ..model import Config
-from ..parts.species import species_label
+from ..parts.species import SPECIES, species_label
 from .model import RankingResult, VectorOption
 from .scoring import fmt_int
 from .tables import HOW_SCORES_WORK, VECTOR_LABEL, VECTOR_NOTES
@@ -173,6 +173,10 @@ def explain_option_parts(res: RankingResult, index: int) -> List[Tuple[str, str]
         if other is not o:
             parts.append(compare_line(o, other))
     parts.append(("head", "Also worth knowing (not scored)"))
+    if o.vector == "aav":
+        # Pre-existing immunity is the first thing to say about AAV and it is different in each
+        # species, so the species' own survey result goes here rather than a shared sentence.
+        parts.append(("mute", "- " + SPECIES[res.species]["aav_note"]))
     for note in VECTOR_NOTES[o.vector]:
         parts.append(("mute", "- " + note))
     parts.append(("mute", HOW_SCORES_WORK))

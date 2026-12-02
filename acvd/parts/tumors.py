@@ -95,6 +95,58 @@ TUMORS: Dict[str, Dict[str, dict]] = {
                  "most of the disease; a cytokine that recruits immune cells, or a systemic "
                  "approach, is the more honest starting point."),
     },
+    "horse": {
+        "melanoma": dict(
+            label="Melanoma of grey horses",
+            strategy="cyt", gene="IL-12 (single chain)", variant="",
+            signature=[("25", "gain")],
+            note="The most common skin tumour of ageing grey horses, with up to 80% affected in "
+                 "their lifetime and prevalence reported as high as 95%. The predisposition is "
+                 "a germline regulatory lesion: a 4.6 kb duplication in intron 6 of STX17 on "
+                 "ECA25 that overexpresses STX17 and NR4A3, with two or three copies in grey "
+                 "alleles and further copy-number expansion reported in melanoma tissue. The "
+                 "approach with real results is intratumoral plasmid DNA encoding IL-12, which "
+                 "gave significant regression of all 12 treated metastases across 7 horses in "
+                 "the first study; equine IL-12 and IL-18 later produced the first reported "
+                 "systemic effect. The xenogeneic antigen arm of that work failed: no response "
+                 "to human tyrosinase or gp100 was detected. Start with the cytokine."),
+        "sarcoid": dict(
+            label="Sarcoid",
+            strategy="guide", gene="BPV-1 E5", variant="",
+            signature=[],
+            note="The commonest equine skin tumour: a locally aggressive, non-metastasising "
+                 "fibroblast-derived fibropapilloma caused by bovine papillomavirus 1 or 2 "
+                 "crossing the species barrier. The transforming activity maps to the early "
+                 "genes E5, E6 and E7, and the viral genome persists as an episome that is not "
+                 "integrated into the horse genome, so this is the one target in this tool where "
+                 "editing does not touch the patient's chromosomes. CRISPR/Cas9 against E5, E6 "
+                 "and the long control region reduced the BPV-1 load in primary sarcoid "
+                 "fibroblasts, and siRNA against E7 partly reversed the transformed phenotype. "
+                 "An influenza-vector immunotherapy expressing shuffled BPV1 E6 and E7 produced "
+                 "complete regression of injected and uninjected lesions in several patients, so "
+                 "an immune approach to the same antigens is also on the table."),
+        "oscc": dict(
+            label="Ocular squamous cell carcinoma",
+            strategy="rep", gene="TP53", variant="",
+            signature=[],
+            note="Squamous cell carcinoma is the most common ocular tumour of horses. TP53 "
+                 "mutations are found in ocular cases, clustered between roughly codons 80 and "
+                 "180 and consistent with ultraviolet damage, and they influence immune cell "
+                 "infiltration. Do not assume papillomavirus here: EcPV2 was detected in all "
+                 "genital tumours but only about 8% of periocular ones, so an EcPV2-directed "
+                 "construct usually has no target in ocular disease. Type the lesion first."),
+        "gscc": dict(
+            label="Genital squamous cell carcinoma",
+            strategy="guide", gene="EcPV2 E6/E7", variant="",
+            signature=[],
+            note="Equus caballus papillomavirus 2 has a causal role in equine genital squamous "
+                 "cell carcinoma and was detected in 100% of genital tumours in one survey, "
+                 "against 45.5% of head-and-neck and 8.3% of periocular lesions. That makes the "
+                 "viral oncogenes a genuine tumour-restricted target in this tumour "
+                 "specifically. Asymptomatic EcPV2 infection appears to be common in healthy "
+                 "horses, so detecting the virus is not the same as showing it is driving the "
+                 "lesion in front of you."),
+    },
     "cat": {
         "fiss": dict(
             label="Injection-site sarcoma",

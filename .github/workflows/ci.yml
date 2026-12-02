@@ -44,6 +44,7 @@ jobs:
           python -m acvd --version
           python -m acvd --list > /dev/null
           python -m acvd --species cat --list > /dev/null
+          python -m acvd --species horse --list > /dev/null
 
           # --- dog: copy number, then a design taken from it -------------------
           python -m acvd --example-cnv dog.tsv
@@ -59,9 +60,25 @@ jobs:
           grep -q "scorable arms" smoke/cat_aneuploidy.txt
           grep -q "scorable whole chromosomes" smoke/dog_aneuploidy.txt
 
+          # --- horse: the mixed karyotype, scored whole because the assembly says so ---
+          python -m acvd --species horse --example-cnv horse.tsv
+          python -m acvd --species horse --cnv horse.tsv --out smoke > /dev/null
+          test -f smoke/horse_aneuploidy.txt
+          grep -q "scorable whole chromosomes" smoke/horse_aneuploidy.txt
+          grep -q "bi-armed" smoke/horse_aneuploidy.txt
+          # the horse must not be described as acrocentric, which is the dog's wording
+          if grep -q "acrocentric" smoke/horse_aneuploidy.txt; then
+            echo "::error::the horse report should not call the karyotype acrocentric"
+            exit 1
+          fi
+
           # a file for the wrong species must be refused, not silently misread
           if python -m acvd --species dog --cnv cat.tsv --out smoke > /dev/null 2>&1; then
             echo "::error::a feline segment file should not parse as canine"
+            exit 1
+          fi
+          if python -m acvd --species cat --cnv horse.tsv --out smoke > /dev/null 2>&1; then
+            echo "::error::an equine segment file should not parse as feline"
             exit 1
           fi
 
@@ -74,6 +91,10 @@ jobs:
           python -m acvd --vector cav2 --strategy cyt --gene "IL-12 (single chain)" \
             --out smoke > /dev/null
           python -m acvd --species cat --tumor oscc --strategy guide --gene EGFR \
+            --target GTTGGAGCTGATGGCGTAGG --out smoke > /dev/null
+          python -m acvd --species horse --tumor melanoma --strategy cyt \
+            --gene "IL-12 (single chain)" --vector plasmid --out smoke > /dev/null
+          python -m acvd --species horse --tumor sarcoid --strategy guide --gene "BPV-1 E5" \
             --target GTTGGAGCTGATGGCGTAGG --out smoke > /dev/null
 
           # --- ranking ---------------------------------------------------------

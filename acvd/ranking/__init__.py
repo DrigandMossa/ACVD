@@ -1,7 +1,7 @@
 """Ranked, prebuilt vector options for an insert.
 
 rank_vector_options() builds every candidate layout that the species allows (lentivirus and
-AAV for both species, canine adenovirus 2 for the dog as well, across several promoter
+AAV for every species, canine adenovirus 2 for the dog as well, across several promoter
 layouts), modifies each as far as the part library allows, scores the modified vector on
 five criteria out of 100 and ranks them.  Every score, every modification and every
 comparison between two options is explained in text that is generated from the actual

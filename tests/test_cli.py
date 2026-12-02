@@ -24,11 +24,12 @@ class Species(unittest.TestCase):
         for value in ("dog", "Dog", " DOG "):
             self.assertEqual(resolve_species(value), "dog")
         self.assertEqual(resolve_species("Cat"), "cat")
+        self.assertEqual(resolve_species("Horse"), "horse")
 
     def test_an_unknown_species_is_an_error_listing_the_options(self):
         with self.assertRaises(ValueError) as caught:
             resolve_species("ferret")
-        self.assertIn("dog, cat", str(caught.exception))
+        self.assertIn("dog, cat, horse", str(caught.exception))
 
     def test_the_command_line_reports_an_unknown_species_rather_than_crashing(self):
         status, _out, err = run("--species", "ferret")
@@ -40,8 +41,9 @@ class Species(unittest.TestCase):
         self.assertEqual(config_from_args(args).species, "dog")
 
     def test_the_species_reaches_the_config(self):
-        args = build_parser().parse_args(["--species", "cat"])
-        self.assertEqual(config_from_args(args).species, "cat")
+        for species in SPECIES_ORDER:
+            args = build_parser().parse_args(["--species", species])
+            self.assertEqual(config_from_args(args).species, species)
 
 
 class Catalogue(unittest.TestCase):
@@ -67,13 +69,29 @@ class Catalogue(unittest.TestCase):
         self.assertNotIn("Xenogeneic", cat)
         self.assertIn("not offered for the cat", cat)
 
+    def test_the_horse_catalogue_names_its_own_karyotype_tumours_and_targets(self):
+        text = self.catalogue("horse")
+        self.assertIn("Equus caballus", text)
+        self.assertIn("31 pairs of autosomes", text)
+        self.assertIn("ECA1 to ECA13 are bi-armed", text)
+        self.assertIn("31 scorable units", text)
+        self.assertNotIn("Canine adenovirus 2", text)
+        for key in TUMORS["horse"]:
+            self.assertIn(key, text)
+        self.assertIn("BPV-1 E5", text)
+
+    def test_the_horse_catalogue_omits_car_and_keeps_xenogeneic(self):
+        text = self.catalogue("horse")
+        self.assertIn("Xenogeneic", text)
+        self.assertIn("not offered for the horse", text)
+
     def test_every_strategy_of_the_species_appears_with_its_genes(self):
         for species in SPECIES_ORDER:
             text = self.catalogue(species)
             for key in strategies_for(species):
                 self.assertIn(key, text, (species, key))
 
-    def test_the_list_mode_exits_cleanly_for_both_species(self):
+    def test_the_list_mode_exits_cleanly_for_every_species(self):
         for species in SPECIES_ORDER:
             status, out, _err = run("--species", species, "--list")
             self.assertEqual(status, 0, species)

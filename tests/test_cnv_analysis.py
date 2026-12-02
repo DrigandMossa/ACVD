@@ -2,7 +2,7 @@ import unittest
 
 from acvd.cnv import analyze_aneuploidy, aneuploidy_level, example_cnv_text, parse_segments
 from acvd.model import Segment
-from acvd.parts import BUILDS, default_build, n_units, unit_span
+from acvd.parts import BUILDS, default_build, n_units, unit_mode, unit_span
 
 DOG_CHR1 = BUILDS["dog"]["canFam3"]["chroms"]["1"][0]
 CAT_A1_CEN = BUILDS["cat"]["felCat9"]["chroms"]["A1"][1]
@@ -115,6 +115,106 @@ class CatExample(unittest.TestCase):
         res = analyze_aneuploidy(segments, "cat", value_type="log2", center=False)
         self.assertEqual(call_of(res, "F1q"), "gain")
         self.assertEqual(res.whole_chromosomes, [])
+
+
+class HorseExample(unittest.TestCase):
+    """The horse example: the one documented equine locus, plus a mixed-karyotype note."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.res = example("horse")
+
+    def test_species_and_build_are_recorded(self):
+        self.assertEqual((self.res.species, self.res.build), ("horse", "equCab3"))
+
+    def test_score_is_the_number_of_called_chromosomes(self):
+        self.assertEqual((self.res.gains, self.res.losses), (2, 1))
+        self.assertEqual(self.res.score, 3)
+
+    def test_the_grey_locus_chromosome_is_the_gain_that_matters(self):
+        self.assertEqual(call_of(self.res, "25"), "gain")
+
+    def test_partly_altered_chromosome_is_not_called(self):
+        self.assertEqual(call_of(self.res, "14"), "partial")
+
+    def test_thirty_one_chromosomes_are_scored_and_none_is_split_into_arms(self):
+        got = [u.unit for u in self.res.units]
+        self.assertEqual(got, [str(i) for i in range(1, 32)])
+        self.assertFalse([u for u in got if u.endswith(("p", "q"))])
+
+    def test_the_note_says_which_chromosomes_have_two_arms_and_why_they_are_not_split(self):
+        note = next(n for n in self.res.notes if "bi-armed" in n)
+        self.assertIn("13 of the 31", note)
+        self.assertIn("EquCab3.0", note)
+        self.assertIn("no centromere positions", note)
+
+    def test_the_note_does_not_call_the_horse_acrocentric(self):
+        # The dog's note says acrocentric; saying it of the horse would be wrong.
+        self.assertFalse([n for n in self.res.notes if "acrocentric" in n], self.res.notes)
+
+    def test_the_finding_for_the_grey_locus_names_both_genes(self):
+        headlines = [f[0] for f in self.res.findings]
+        grey = next(h for h in headlines if h.startswith("25 gain"))
+        self.assertIn("STX17", grey)
+        self.assertIn("NR4A3", grey)
+        self.assertIn("ECA25", grey)
+
+    def test_scoring_whole_chromosomes_means_no_separate_whole_chromosome_event(self):
+        self.assertEqual(self.res.whole_chromosomes, [])
+
+
+class MixedKaryotype(unittest.TestCase):
+    """A build where some chromosomes are split and some are not, which is what the horse would
+    be if EquCab3.0 ever annotated its centromeres. The engine decides per chromosome, so this
+    needs no code of its own; the test is here to keep it that way."""
+
+    BUILD = "mixed_probe"
+
+    @classmethod
+    def setUpClass(cls):
+        spec = BUILDS["horse"]["equCab3"]
+        chroms = dict(spec["chroms"])
+        for chrom in ("1", "2"):                     # bi-armed, so give them a centromere
+            length, _ = chroms[chrom]
+            chroms[chrom] = (length, length // 3)
+        BUILDS["horse"][cls.BUILD] = dict(spec, label="mixed probe", chroms=chroms)
+
+    @classmethod
+    def tearDownClass(cls):
+        del BUILDS["horse"][cls.BUILD]
+
+    def analyze(self, segments):
+        return analyze_aneuploidy(segments, "horse", build=self.BUILD, value_type="log2",
+                                  center=False)
+
+    def test_the_build_is_mixed(self):
+        self.assertEqual(unit_mode("horse", self.BUILD), "mixed")
+        self.assertEqual(n_units("horse", self.BUILD), 33)      # 29 whole + 2 x 2 arms
+
+    def test_one_arm_of_a_split_chromosome_is_called_without_a_whole_chromosome_event(self):
+        length, cen = BUILDS["horse"][self.BUILD]["chroms"]["1"]
+        res = self.analyze([Segment("1", 0, cen, 0.5), Segment("1", cen, length, 0.0)])
+        self.assertEqual(call_of(res, "1p"), "gain")
+        self.assertEqual(call_of(res, "1q"), "neutral")
+        self.assertEqual(res.whole_chromosomes, [])
+
+    def test_both_arms_altered_reports_a_whole_chromosome_event(self):
+        length, _cen = BUILDS["horse"][self.BUILD]["chroms"]["2"]
+        res = self.analyze([Segment("2", 0, length, -0.5)])
+        self.assertEqual(res.whole_chromosomes, ["2 loss"])
+
+    def test_an_unsplit_chromosome_in_the_same_build_is_still_one_unit(self):
+        length, _ = BUILDS["horse"][self.BUILD]["chroms"]["25"]
+        res = self.analyze([Segment("25", 0, length, 0.5)])
+        self.assertEqual(call_of(res, "25"), "gain")
+        self.assertNotIn("25 gain", res.whole_chromosomes)   # one unit, so not an "event"
+        self.assertEqual(res.whole_chromosomes, [])
+
+    def test_the_report_calls_the_units_chromosomes_and_arms(self):
+        from acvd.cnv.report import unit_word
+        self.assertEqual(unit_word("horse", self.BUILD, plural=True), "chromosomes and arms")
+        self.assertEqual(unit_word("horse", "equCab3", plural=True), "whole chromosomes")
+        self.assertEqual(unit_word("cat", "felCat9", plural=True), "arms")
 
 
 class CallRule(unittest.TestCase):

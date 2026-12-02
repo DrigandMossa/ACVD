@@ -68,7 +68,7 @@ class VectorDesignerApp:
 
     def __init__(self, root) -> None:
         self.root = root
-        root.title("Animal Cancer Gene Therapy Vector Designer: dogs and cats")
+        root.title("Animal Cancer Gene Therapy Vector Designer: dogs, cats and horses")
         root.geometry("1260x820")
         root.minsize(1040, 660)
         if sys.platform.startswith("linux"):
@@ -233,7 +233,8 @@ class VectorDesignerApp:
                             command=self.on_species).grid(row=0, column=i, padx=4, sticky="w")
             box.columnconfigure(i, weight=1)
         self.species_note = ttk.Label(box, wraplength=370, foreground="#587083", justify="left")
-        self.species_note.grid(row=1, column=0, columnspan=2, sticky="w", padx=3, pady=(4, 2))
+        self.species_note.grid(row=1, column=0, columnspan=len(SPECIES_ORDER), sticky="w",
+                               padx=3, pady=(4, 2))
 
         self.vector_box = self._section(form, 1, "Vector type")
 

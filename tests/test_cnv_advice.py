@@ -115,6 +115,50 @@ class CatSuggestions(unittest.TestCase):
         self.assertFalse(any(t.startswith("Knock down MYC") for t in titles))
 
 
+class HorseSuggestions(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.res = analyse_example("horse")
+        cls.recs = recommend(cls.res)
+
+    def pairs(self):
+        return [(r.strategy, r.gene) for r in self.recs]
+
+    def test_the_grey_locus_gain_is_suggested_with_its_germline_caveat_first(self):
+        first = self.recs[0]
+        self.assertEqual((first.strategy, first.gene), ("guide", "STX17"))
+        self.assertIn("ECA25", first.reason)
+        self.assertIn("germline", first.reason)
+        self.assertIn("matched normal", first.reason)
+
+    def test_the_neighbouring_gene_carries_the_same_caveat_and_not_the_generic_wording(self):
+        nr4a3 = next(r for r in self.recs if r.gene == "NR4A3")
+        self.assertIn("germline", nr4a3.reason)
+        self.assertNotIn("Confirm that NR4A3 is a dependency", nr4a3.reason)
+
+    def test_the_clinically_travelled_equine_route_is_always_offered(self):
+        self.assertIn(("cyt", "IL-12 (single chain)"), self.pairs())
+        il12 = next(r for r in self.recs if r.gene == "IL-12 (single chain)")
+        self.assertIn("plasmid", il12.reason)
+        self.assertIn("grey horses", il12.reason)
+
+    def test_the_absence_of_an_equine_signature_is_stated_rather_than_glossed_over(self):
+        tp53 = next(r for r in self.recs if r.gene == "TP53")
+        self.assertIn("No equine tumour copy-number signature", tp53.reason)
+
+    def test_strategies_and_genes_the_horse_does_not_have_are_never_suggested(self):
+        for rec in self.recs:
+            self.assertIn(rec.strategy, strategies_for("horse"), rec.strategy)
+            self.assertNotEqual(rec.strategy, "car")
+            if rec.gene in GENES:
+                self.assertIn("horse", GENES[rec.gene][2], rec.gene)
+
+    def test_the_canine_locus_rules_do_not_fire_for_a_horse(self):
+        titles = [r.title for r in self.recs]
+        self.assertFalse(any("KIT" in t for t in titles))
+        self.assertFalse(any("MYC" in t for t in titles))
+
+
 class TumourTypes(unittest.TestCase):
     def test_a_tumour_type_puts_its_published_approach_first(self):
         res = analyse_example("dog")

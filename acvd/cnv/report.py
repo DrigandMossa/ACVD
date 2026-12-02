@@ -5,8 +5,8 @@ import re
 from typing import List
 
 from ..model import AneuploidyResult, Recommendation
-from ..parts.genome import (BUILDS, EXAMPLE_PARTIAL, EXAMPLE_UNIT_VALUES, n_units, unit_span,
-                            units)
+from ..parts.genome import (BI_ARMED, BUILDS, EXAMPLE_PARTIAL, EXAMPLE_UNIT_VALUES, n_units,
+                            unit_mode, unit_span, units)
 from ..parts.species import REGULATORY, default_build, species_label
 from ..parts.strategies import STRATEGIES
 from ..parts.tumors import TUMORS
@@ -15,11 +15,14 @@ from .analysis import aneuploidy_level
 
 
 def unit_word(species: str, build: str = "", plural: bool = False) -> str:
-    """What a scored unit is called for this species."""
+    """What a scored unit is called for this species and build."""
     build = build or default_build(species)
-    if BUILDS[species][build]["mode"] == "chromosome":
+    mode = unit_mode(species, build)
+    if mode == "chromosome":
         return "whole chromosomes" if plural else "whole chromosome"
-    return "arms" if plural else "arm"
+    if mode == "arm":
+        return "arms" if plural else "arm"
+    return "chromosomes and arms" if plural else "chromosome or arm"
 
 
 def aneuploidy_report(res: AneuploidyResult, recs: List[Recommendation]) -> str:
@@ -69,7 +72,7 @@ def aneuploidy_report(res: AneuploidyResult, recs: List[Recommendation]) -> str:
     lines += ["", "Limits",
               "  - Calls from segments are a screen. Confirm with purity- and ploidy-corrected, "
               "allele-specific data.",
-              "  - %s" % BUILDS[res.species][res.build].get("note", _karyotype_limit(res.species)),
+              "  - %s" % _karyotype_limit(res.species, res.build),
               "  - The vector cannot sense aneuploidy. Selectivity comes from delivery and the "
               "promoter.",
               "  - Aneuploid cells also occur in some normal tissues. Test expression and killing "
@@ -80,13 +83,28 @@ def aneuploidy_report(res: AneuploidyResult, recs: List[Recommendation]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _karyotype_limit(species: str) -> str:
-    if species == "dog":
-        return ("Every canine autosome is acrocentric, so there is no short arm to score and a "
-                "call here is a whole-chromosome call. Focal events inside a chromosome will not "
-                "show up as a call.")
-    return ("Feline F1 and F2 carry their centromere at the start of the assembly, so they have no "
-            "scorable short arm and only their q arms are counted.")
+def _karyotype_limit(species: str, build: str = "") -> str:
+    build = build or default_build(species)
+    bi = BI_ARMED.get(species, set())
+    total = len(BUILDS[species][build]["chroms"])
+    if not bi:
+        return ("Every %s autosome is acrocentric, so there is no short arm to score and a call "
+                "here is a whole-chromosome call. Focal events inside a chromosome will not show "
+                "up as a call." % species_label(species).lower())
+    if unit_mode(species, build) == "chromosome":
+        return ("%d of the %d %s autosomes are bi-armed, but %s annotates no centromere "
+                "positions, so every chromosome is scored whole. A change confined to one arm of "
+                "a bi-armed chromosome will read as partial rather than as a gain or a loss."
+                % (len(bi), total, species_label(species).lower(),
+                   BUILDS[species][build]["label"]))
+    missing = sorted(BUILDS[species][build]["no_p"], key=_sort_key)
+    return ("%s %s carry their centromere at the start of the assembly, so they have no scorable "
+            "short arm and only their q arms are counted."
+            % (species_label(species), " and ".join(missing)))
+
+
+def _sort_key(name: str):
+    return (len(name), name)
 
 
 def units_tsv(res: AneuploidyResult) -> str:

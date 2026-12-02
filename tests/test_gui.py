@@ -129,7 +129,27 @@ class Window(unittest.TestCase):
         self.app.refresh()
         self.assertIn(self.app.strategy_key(), strategies_for("cat"))
 
-    def test_both_species_can_be_driven_through_every_strategy(self):
+    def test_switching_to_the_horse_drops_car_and_keeps_xenogeneic(self):
+        from acvd.parts import STRATEGIES
+        self.app.var["strategy"].set(STRATEGIES["car"]["name"])
+        self.app.var["species"].set("horse")
+        self.app.on_species()
+        self.app.refresh()
+        self.assertIn(self.app.strategy_key(), strategies_for("horse"))
+        self.assertNotEqual(self.app.strategy_key(), "car")
+        offered = list(self.app.strategy_combo["values"])
+        self.assertIn(STRATEGIES["xeno"]["name"], offered)
+        self.assertNotIn(STRATEGIES["car"]["name"], offered)
+
+    def test_the_species_note_is_the_karyotype_note_of_the_chosen_species(self):
+        from acvd.parts import SPECIES
+        for species in SPECIES_ORDER:
+            self.app.var["species"].set(species)
+            self.app.on_species()
+            self.assertEqual(self.app.species_note.cget("text"),
+                             SPECIES[species]["karyotype_note"], species)
+
+    def test_every_species_can_be_driven_through_every_strategy(self):
         from acvd.parts import STRATEGIES
         for species in SPECIES_ORDER:
             self.app.var["species"].set(species)

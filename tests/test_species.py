@@ -10,9 +10,11 @@ import unittest
 from acvd.parts.elements import (CAPACITY, PROMOTER_NOTES, PROMOTER_SPECIES, PROMOTERS,
                                  TUMOR_SELECTIVE, VECTOR_LABELS)
 from acvd.parts.genes import GENES, genes_for as genes_of_species
-from acvd.parts.genome import (BUILDS, EXAMPLE_PARTIAL, EXAMPLE_UNIT_VALUES, UNIT_GENES,
-                               UNIT_NOTES, n_units, unit_span, units, units_of)
-from acvd.parts.species import SPECIES, SPECIES_ORDER, default_build, vectors_for
+from acvd.parts.genome import (BI_ARMED, BUILDS, EXAMPLE_PARTIAL, EXAMPLE_UNIT_VALUES,
+                               UNIT_GENES, UNIT_NOTES, centromere, is_split, n_units,
+                               unit_mode, unit_span, units, units_of)
+from acvd.parts.species import (SPECIES, SPECIES_ORDER, default_build, species_adj,
+                                vectors_for)
 from acvd.parts.strategies import STRATEGIES, default_gene, default_promoter, genes_for, strategies_for
 from acvd.parts.tumors import TUMORS
 from acvd.ranking.tables import (ARRANGEMENTS_BY_STRATEGY, PROMOTER_TRAITS, RANKED_VECTORS,
@@ -44,10 +46,66 @@ class Karyotypes(unittest.TestCase):
         self.assertEqual(unit_span("cat", "felCat9", "A1p"), ("A1", 0, cen))
         self.assertEqual(unit_span("cat", "felCat9", "A1q"), ("A1", cen, length))
 
+    def test_the_horse_scores_thirty_one_whole_chromosomes(self):
+        self.assertEqual(n_units("horse", "equCab3"), 31)
+        got = units("horse", "equCab3")
+        self.assertEqual(got[:3], ["1", "2", "3"])
+        self.assertEqual(got[-1], "31")
+        self.assertFalse([u for u in got if u.endswith(("p", "q"))])
+
+    def test_equcab3_annotates_no_centromeres_so_nothing_is_split(self):
+        for chrom in BUILDS["horse"]["equCab3"]["chroms"]:
+            self.assertIsNone(centromere("horse", "equCab3", chrom), chrom)
+            self.assertFalse(is_split("horse", "equCab3", chrom), chrom)
+
+    def test_the_bi_armed_horse_chromosomes_are_recorded_even_though_they_are_scored_whole(self):
+        # The limitation is the assembly's, not the karyotype's, so the karyotype is kept.
+        self.assertEqual(BI_ARMED["horse"], {str(i) for i in range(1, 14)})
+        self.assertEqual(BI_ARMED["dog"], set())
+        self.assertIn("A1", BI_ARMED["cat"])
+        self.assertNotIn("F1", BI_ARMED["cat"])
+
+    def test_unit_mode_names_what_each_species_is_scored_on(self):
+        self.assertEqual(unit_mode("dog", "canFam3"), "chromosome")
+        self.assertEqual(unit_mode("cat", "felCat9"), "arm")
+        self.assertEqual(unit_mode("horse", "equCab3"), "chromosome")
+
+    def test_a_centromere_moves_one_chromosome_to_arm_scoring_with_no_code_change(self):
+        # This is the point of deciding per chromosome rather than per build: should EquCab3.0
+        # ever gain centromere coordinates, filling them in is the whole change.
+        spec = BUILDS["horse"]["equCab3"]
+        length, _ = spec["chroms"]["1"]
+        patched = dict(spec, chroms=dict(spec["chroms"], **{"1": (length, 90_000_000)}))
+        BUILDS["horse"]["probe"] = patched
+        try:
+            got = units("horse", "probe")
+            self.assertEqual(got[:3], ["1p", "1q", "2"])
+            self.assertEqual(n_units("horse", "probe"), 32)
+            self.assertEqual(unit_mode("horse", "probe"), "mixed")
+            self.assertEqual(unit_span("horse", "probe", "1p"), ("1", 0, 90_000_000))
+            self.assertEqual(unit_span("horse", "probe", "1q"), ("1", 90_000_000, length))
+            self.assertEqual(unit_span("horse", "probe", "2"),
+                             ("2", 0, spec["chroms"]["2"][0]))
+            self.assertEqual(units_of("horse", "probe", "1"), ["1p", "1q"])
+            self.assertEqual(units_of("horse", "probe", "2"), ["2"])
+        finally:
+            del BUILDS["horse"]["probe"]
+
     def test_units_of_groups_a_chromosome(self):
         self.assertEqual(units_of("cat", "felCat9", "B1"), ["B1p", "B1q"])
         self.assertEqual(units_of("cat", "felCat9", "F2"), ["F2q"])
         self.assertEqual(units_of("dog", "canFam3", "13"), ["13"])
+
+    def test_horse_chromosome_one_is_the_longest_and_the_lengths_are_equcab3_scale(self):
+        chroms = BUILDS["horse"]["equCab3"]["chroms"]
+        self.assertEqual(max(chroms, key=lambda c: chroms[c][0]), "1")
+        total = sum(length for length, _ in chroms.values())
+        self.assertTrue(2.2e9 < total < 2.5e9, total)   # EquCab3.0 autosomes, ~2.3 Gb
+
+    def test_every_species_has_an_adjective_used_by_the_design_warnings(self):
+        self.assertEqual(
+            {s: species_adj(s) for s in SPECIES_ORDER},
+            {"dog": "canine", "cat": "feline", "horse": "equine"})
 
     def test_every_centromere_lies_inside_its_chromosome(self):
         for species in SPECIES_ORDER:
@@ -115,9 +173,33 @@ class Library(unittest.TestCase):
         self.assertIn("CSNK2A1", genes_for("guide", "cat"))
         self.assertNotIn("CSNK2A1", genes_for("guide", "dog"))
 
-    def test_xenogeneic_vaccination_is_offered_for_the_dog_only(self):
+    def test_xenogeneic_vaccination_is_offered_for_the_dog_and_the_horse_but_not_the_cat(self):
         self.assertIn("xeno", strategies_for("dog"))
+        self.assertIn("xeno", strategies_for("horse"))
         self.assertNotIn("xeno", strategies_for("cat"))
+
+    def test_car_is_offered_for_the_dog_and_the_cat_but_not_the_horse(self):
+        # There is canine and feline CAR work to point at; there is no equine CAR work, so the
+        # strategy is left out rather than offered on the strength of the other two.
+        self.assertIn("car", strategies_for("dog"))
+        self.assertIn("car", strategies_for("cat"))
+        self.assertNotIn("car", strategies_for("horse"))
+
+    def test_the_horse_gene_list_carries_its_own_targets(self):
+        guides = genes_for("guide", "horse")
+        for gene in ("BPV-1 E5", "BPV-1 E6", "BPV-1 E7", "EcPV2 E6/E7", "STX17", "NR4A3"):
+            self.assertIn(gene, guides, gene)
+        self.assertNotIn("MYC", guides)          # a canine target, not an equine one
+        self.assertNotIn("CSNK2A1", guides)      # a feline target
+        self.assertIn("IL-18", genes_for("cyt", "horse"))
+        self.assertNotIn("IL-18", genes_for("cyt", "cat"))
+
+    def test_the_papillomavirus_targets_are_flagged_as_viral_and_horse_only(self):
+        from acvd.parts.genes import VIRAL_TARGETS
+        self.assertTrue(VIRAL_TARGETS)
+        for gene in VIRAL_TARGETS:
+            self.assertIn(gene, GENES, gene)
+            self.assertEqual(GENES[gene][2], ("horse",), gene)
 
     def test_every_default_promoter_exists_or_is_the_fixed_u6(self):
         for key in STRATEGIES:

@@ -218,9 +218,33 @@ class CopyNumberFiles(unittest.TestCase):
 
     def test_report_explains_the_karyotype_limit_per_species(self):
         self.assertIn("acrocentric", aneuploidy_report(self.res, self.recs))
-        segments, vtype, notes, sample = parse_segments(example_cnv_text("cat"), species="cat")
-        cat = analyze_aneuploidy(segments, "cat", value_type=vtype, sample=sample, notes=notes)
+        cat = self.analysis("cat")
         self.assertIn("F1 and F2", aneuploidy_report(cat, recommend(cat)))
+
+    def test_report_states_the_horse_limitation_as_the_assemblys_and_not_the_karyotypes(self):
+        horse = self.analysis("horse")
+        text = aneuploidy_report(horse, recommend(horse))
+        self.assertIn("13 of the 31 horse autosomes are bi-armed", text)
+        self.assertIn("annotates no centromere positions", text)
+        self.assertNotIn("acrocentric", text)
+
+    def test_report_names_the_unit_each_species_is_scored_on(self):
+        for species, word in (("dog", "whole chromosomes"), ("cat", "arms"),
+                              ("horse", "whole chromosomes")):
+            res = self.analysis(species)
+            self.assertIn("Scored units: %s" % word,
+                          aneuploidy_report(res, recommend(res)), species)
+
+    def test_report_tells_a_horse_owner_to_check_the_passport(self):
+        horse = self.analysis("horse")
+        self.assertIn("passport", aneuploidy_report(horse, recommend(horse)))
+
+    @staticmethod
+    def analysis(species):
+        segments, vtype, notes, sample = parse_segments(example_cnv_text(species),
+                                                        species=species)
+        return analyze_aneuploidy(segments, species, value_type=vtype, sample=sample,
+                                  notes=notes)
 
     def test_units_tsv_has_a_header_and_one_row_per_unit(self):
         rows = units_tsv(self.res).strip().split("\n")

@@ -103,11 +103,55 @@ class Species(unittest.TestCase):
         self.assertNotEqual(dog, cat)
 
     def test_a_guide_design_says_to_use_the_species_sequence(self):
-        for species in ("dog", "cat"):
+        for species in ("dog", "cat", "horse"):
             design = build_design(Config(species=species, strategy="guide", gene="Custom",
                                          target=TARGET))
             self.assertTrue(any("will usually not match" in t for t in levels(design, "info")),
                             species)
+
+    def test_the_horse_is_told_no_equine_selective_promoter_is_characterized(self):
+        design = build_design(Config(species="horse", strategy="flag", gene="CALR"))
+        self.assertTrue(any("No equine tumour-upregulated promoter" in t
+                            for t in levels(design, "warn")))
+
+    def test_the_dog_is_not_warned_about_its_own_selective_promoter(self):
+        design = build_design(Config(species="dog", strategy="sui", gene="HSV-TK"))
+        self.assertFalse([t for t in levels(design, "warn")
+                          if "tumour-upregulated promoter has been characterized" in t])
+
+    def test_the_horse_has_no_canine_adenovirus_and_no_car(self):
+        with self.assertRaises(ValueError) as caught:
+            build_design(Config(species="horse", vector="cav2", gene="TP53"))
+        self.assertIn("lenti, aav, plasmid", str(caught.exception))
+        with self.assertRaises(ValueError):
+            build_design(Config(species="horse", strategy="car", gene="HER2"))
+
+    def test_the_horse_gets_its_own_aav_antibody_note(self):
+        notes = " ".join(levels(build_design(Config(species="horse", vector="aav",
+                                                    gene="TP53")), "info"))
+        self.assertIn("AAV5", notes)
+
+    def test_a_papillomavirus_guide_is_told_the_target_is_an_episome(self):
+        design = build_design(Config(species="horse", strategy="guide", gene="BPV-1 E5",
+                                     target=TARGET))
+        note = next(t for t in levels(design, "info") if "episome" in t)
+        self.assertIn("BPV-1 E5", note)
+        self.assertIn("not the host genome", note)
+        self.assertIn("if the virus has integrated", note)   # the caveat, not just the upside
+        # The generic "design it against the horse sequence" line would be wrong here: the
+        # sequence to design against is the virus's.
+        self.assertFalse([t for t in levels(design, "info") if "will usually not match" in t])
+
+    def test_a_host_gene_guide_in_a_horse_gets_the_ordinary_species_note_instead(self):
+        design = build_design(Config(species="horse", strategy="guide", gene="STX17",
+                                     target=TARGET))
+        self.assertFalse([t for t in levels(design, "info") if "episome" in t])
+        self.assertTrue([t for t in levels(design, "info") if "will usually not match" in t])
+
+    def test_a_xenogeneic_horse_design_is_told_the_antigens_did_not_work_in_horses(self):
+        design = build_design(Config(species="horse", strategy="xeno", vector="plasmid",
+                                     gene="Human gp100"))
+        self.assertTrue(any("IL-12" in t for t in levels(design, "info")))
 
 
 class Tumours(unittest.TestCase):

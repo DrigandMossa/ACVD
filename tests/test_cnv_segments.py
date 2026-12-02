@@ -2,6 +2,7 @@ import unittest
 
 from acvd.cnv import norm_chrom, parse_segments, weighted_median
 
+HORSE_HEADER = "chrom\tstart\tend\tlog2\nchr25\t1\t1000\t0.5\nchr14\t1\t1000\t-0.4\n"
 HEADER = "chromosome\tloc.start\tloc.end\tseg.mean\nchr1\t1\t1000\t0.5\nchr2\t1\t1000\t-0.4\n"
 CAT_HEADER = "chrom\tstart\tend\tlog2\nchrA1\t1\t1000\t0.5\nchrB2\t1\t1000\t-0.4\n"
 
@@ -49,6 +50,34 @@ class CatChromosomeNames(unittest.TestCase):
         self.assertEqual(norm_chrom("chrX", "cat"), "X")
         self.assertEqual(norm_chrom("Y", "cat"), "Y")
 
+class HorseChromosomeNames(unittest.TestCase):
+    def test_strips_chr_and_eca_prefixes_case_insensitively(self):
+        for name in ("chr7", "CHR7", "eca7", "ECA 7", "ECA-7", " 7 "):
+            self.assertEqual(norm_chrom(name, "horse"), "7", name)
+
+    def test_all_thirty_one_autosomes_are_accepted(self):
+        for i in range(1, 32):
+            self.assertEqual(norm_chrom("chr%d" % i, "horse"), str(i))
+
+    def test_sex_chromosome_aliases_follow_the_equine_numbering(self):
+        # ECA32 is the X and ECA33 the Y, one past the 31 autosomes.
+        self.assertEqual(norm_chrom("32", "horse"), "X")
+        self.assertEqual(norm_chrom("33", "horse"), "Y")
+        self.assertEqual(norm_chrom("chrX", "horse"), "X")
+
+    def test_beyond_the_horse_karyotype_is_dropped(self):
+        # 34 past the Y, and 38 is a dog chromosome that the horse does not have.
+        for name in ("chr34", "chr38", "chr0", "chrM", "A1", ""):
+            self.assertIsNone(norm_chrom(name, "horse"), name)
+
+    def test_the_prefixes_of_the_other_species_are_still_stripped(self):
+        # A file labelled with the wrong prefix but the right numbers is a mislabelled file,
+        # not an unreadable one, so the number is taken and the species decides the range.
+        self.assertEqual(norm_chrom("cfa7", "horse"), "7")
+        self.assertEqual(norm_chrom("eca7", "dog"), "7")
+
+
+class SpeciesMismatch(unittest.TestCase):
     def test_an_unknown_species_is_rejected(self):
         with self.assertRaises(ValueError):
             norm_chrom("A1", "ferret")
@@ -77,6 +106,15 @@ class Headers(unittest.TestCase):
     def test_cat_names_are_kept_when_the_species_is_the_cat(self):
         segments, _vt, _n, _s = parse_segments(CAT_HEADER, species="cat")
         self.assertEqual([s.chrom for s in segments], ["A1", "B2"])
+
+    def test_horse_names_are_kept_when_the_species_is_the_horse(self):
+        segments, _vt, _n, _s = parse_segments(HORSE_HEADER, species="horse")
+        self.assertEqual([s.chrom for s in segments], ["25", "14"])
+
+    def test_a_horse_file_read_as_a_cat_file_is_an_error_and_not_an_empty_result(self):
+        with self.assertRaises(ValueError) as caught:
+            parse_segments(HORSE_HEADER, species="cat")
+        self.assertIn("cat chromosomes", str(caught.exception))
 
     def test_cat_names_are_dropped_when_the_species_is_the_dog(self):
         with self.assertRaises(ValueError):
@@ -179,6 +217,34 @@ class Robustness(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_segments("chrom\tstart\tend\tlog2\nbad\trow\there\tx\n")
 
+class HorseChromosomeNames(unittest.TestCase):
+    def test_strips_chr_and_eca_prefixes_case_insensitively(self):
+        for name in ("chr7", "CHR7", "eca7", "ECA 7", "ECA-7", " 7 "):
+            self.assertEqual(norm_chrom(name, "horse"), "7", name)
+
+    def test_all_thirty_one_autosomes_are_accepted(self):
+        for i in range(1, 32):
+            self.assertEqual(norm_chrom("chr%d" % i, "horse"), str(i))
+
+    def test_sex_chromosome_aliases_follow_the_equine_numbering(self):
+        # ECA32 is the X and ECA33 the Y, one past the 31 autosomes.
+        self.assertEqual(norm_chrom("32", "horse"), "X")
+        self.assertEqual(norm_chrom("33", "horse"), "Y")
+        self.assertEqual(norm_chrom("chrX", "horse"), "X")
+
+    def test_beyond_the_horse_karyotype_is_dropped(self):
+        # 34 past the Y, and 38 is a dog chromosome that the horse does not have.
+        for name in ("chr34", "chr38", "chr0", "chrM", "A1", ""):
+            self.assertIsNone(norm_chrom(name, "horse"), name)
+
+    def test_the_prefixes_of_the_other_species_are_still_stripped(self):
+        # A file labelled with the wrong prefix but the right numbers is a mislabelled file,
+        # not an unreadable one, so the number is taken and the species decides the range.
+        self.assertEqual(norm_chrom("cfa7", "horse"), "7")
+        self.assertEqual(norm_chrom("eca7", "dog"), "7")
+
+
+class SpeciesMismatch(unittest.TestCase):
     def test_an_unknown_species_is_rejected(self):
         with self.assertRaises(ValueError):
             parse_segments(HEADER, species="ferret")

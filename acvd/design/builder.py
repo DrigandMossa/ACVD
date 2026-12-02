@@ -8,12 +8,21 @@ from ..parts.elements import (BUILT_IN_IDS, CAPACITY, COSTIM, HINGES, LINKS, MAR
                               POLYA, PROMOTER_NOTES, PROMOTER_SPECIES, PROMOTERS, RESISTANCE,
                               SGRNA_SCAFFOLD, SHRNA_LOOP, TAGS, TUMOR_SELECTIVE,
                               WPRE_SHORT_LEN)
-from ..parts.genes import GENES
-from ..parts.species import SPECIES, species_label, vectors_for
+from ..parts.genes import GENES, VIRAL_TARGETS
+from ..parts.species import SPECIES, species_adj, species_label, vectors_for
 from ..parts.strategies import STRATEGIES, default_promoter, strategies_for
 from ..parts.tumors import TUMORS
 from ..seqops import clean_sequence, gc_percent, pick, revcomp
 from .checks import check_insert
+
+
+def _has_native_selective(species: str) -> bool:
+    """True if some tumour-upregulated promoter has been characterized in this species.
+
+    Only the dog has one (cTERT). For the cat and the horse every tumour-selective promoter in
+    the library is a human or canine sequence being borrowed, which is worth a warning.
+    """
+    return any(species in PROMOTER_SPECIES.get(p, ()) for p in TUMOR_SELECTIVE)
 
 
 def cassette_limit(vector: str):
@@ -186,12 +195,19 @@ def build_design(cfg: Config) -> Design:
         msgs.append(("info", "%s is a tumour-upregulated promoter, so expression is limited to cells "
                              "where it is active and is usually weaker than EF1a or CMV. Confirm "
                              "activity in your own cell model." % prom))
-    if species == "cat" and prom in TUMOR_SELECTIVE and prom not in PROMOTER_SPECIES:
-        msgs.append(("warn", "No feline tumour-upregulated promoter has been characterized in the "
+    if prom in TUMOR_SELECTIVE and not _has_native_selective(species):
+        msgs.append(("warn", "No %s tumour-upregulated promoter has been characterized in the "
                              "published work, so this is a cross-species stand-in. Measure its "
-                             "activity in feline tumour and normal cells before you trust the "
-                             "selectivity."))
-    if is_guide:
+                             "activity in %s tumour and normal cells before you trust the "
+                             "selectivity." % (species_adj(species), species_adj(species))))
+    if is_guide and gene in VIRAL_TARGETS:
+        msgs.append(("info", "%s is a papillomavirus gene, and in an equine sarcoid the "
+                             "bovine papillomavirus genome stays an episome rather than "
+                             "integrating into horse DNA. A guide against it therefore cuts viral "
+                             "sequence and not the host genome, which is the cleanest selectivity "
+                             "available here. Confirm the episomal state in your own lesions: the "
+                             "guide gives no protection if the virus has integrated." % gene))
+    elif is_guide:
         msgs.append(("info", "Design the guide against the %s sequence: a guide taken from human or "
                              "mouse work will usually not match." % label.lower()))
     if is_car:

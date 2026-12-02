@@ -23,7 +23,11 @@ _LOG2_NAMES = ("log2", "log2ratio", "log2_ratio", "seg.mean", "segmean", "seg_me
                "log2_copy_ratio", "segment_mean", "mean", "value")
 _SAMPLE_NAMES = ("sample", "sample_id", "sampleid", "id", "tumor_sample_barcode", "case", "barcode")
 
-_PREFIX = re.compile(r"^(chr|cfa|fca)[\s_.-]*", re.I)
+_PREFIX = re.compile(r"^(chr|cfa|fca|eca)[\s_.-]*", re.I)
+
+# Species whose autosomes are numbered, with the number that the X chromosome follows on
+# from: the dog has 38 autosomes so CFA39 is the X, the horse has 31 so ECA32 is the X.
+_NUMBERED = {"dog": 38, "horse": 31}
 
 
 def _num(text: str) -> Optional[float]:
@@ -36,8 +40,9 @@ def _num(text: str) -> Optional[float]:
 def norm_chrom(name: str, species: str = "dog") -> Optional[str]:
     """Canonical chromosome name for a species, or None for anything unplaced.
 
-    Dog: 'chr7', 'CFA7', '7' -> '7'; 1 to 38 are autosomes.
-    Cat: 'chrA1', 'FCA A1', 'a1' -> 'A1'; the 18 autosomes are A1 to F2.
+    Dog:   'chr7', 'CFA7', '7' -> '7'; 1 to 38 are autosomes, so 39 and 40 are X and Y.
+    Horse: 'chr7', 'ECA7', '7' -> '7'; 1 to 31 are autosomes, so 32 and 33 are X and Y.
+    Cat:   'chrA1', 'FCA A1', 'a1' -> 'A1'; the 18 autosomes are A1 to F2.
     """
     if species not in SPECIES:
         raise ValueError("Unknown species %r." % species)
@@ -45,10 +50,11 @@ def norm_chrom(name: str, species: str = "dog") -> Optional[str]:
     if not s:
         return None
     known = set(BUILDS[species][default_build(species)]["chroms"])
-    if species == "dog":
-        if s in ("X", "39"):
+    if species in _NUMBERED:
+        last = _NUMBERED[species]
+        if s in ("X", str(last + 1)):
             return "X"
-        if s in ("Y", "40"):
+        if s in ("Y", str(last + 2)):
             return "Y"
         return s.lstrip("0") if s.isdigit() and s.lstrip("0") in known else None
     if s in ("X", "Y"):
@@ -157,8 +163,9 @@ def parse_segments(text: str, value_type: str = "auto", sample: Optional[str] = 
             segments.append(Segment(ch, min(start, end), max(start, end), value))
     if not segments:
         seen = ", ".join(sorted({p[1] for p in parsed})[:6])
+        naming = "; ".join("the %s numbers its autosomes 1 to %d" % (SPECIES[s]["label"].lower(), n)
+                           for s, n in _NUMBERED.items())
         raise ValueError("None of the chromosome names in the file are %s chromosomes (saw: %s). "
-                         "The dog numbers its autosomes 1 to 38; the cat names its autosomes A1 "
-                         "to F2. Check the --species setting."
-                         % (SPECIES[species]["label"].lower(), seen))
+                         "%s; the cat names its autosomes A1 to F2. Check the --species setting."
+                         % (SPECIES[species]["label"].lower(), seen, naming))
     return segments, vt, notes, chosen

@@ -1,6 +1,6 @@
 """Rule-based design suggestions from the copy-number calls, per species.
 
-The rules follow documented dog and cat gene locations and published veterinary
+The rules follow documented dog, cat and horse gene locations and published veterinary
 associations.  They are not predictions of response.  Where the veterinary literature
 reports a region rather than a driver gene, which is most of the feline work, the rule says
 so instead of inventing a target.
@@ -40,6 +40,20 @@ _ALWAYS: Dict[str, List[Tuple[str, str, str, str]]] = {
          "lymphomas. Feline copy-number profiles are mostly low-amplitude hyperdiploidy with no "
          "strongly recurrent features, so genotyping the tumour will tell you more than its "
          "copy-number profile."),
+    ],
+    "horse": [
+        ("cyt", "IL-12 (single chain)", "Intratumoral IL-12 plasmid",
+         "The equine approach with real clinical results: plasmid DNA encoding IL-12 injected "
+         "into melanoma metastases in grey horses gave significant regression of every treated "
+         "lesion in the first study, and equine IL-12 with IL-18 later produced a systemic "
+         "effect. No virus, no packaging limit, and the construct is small. If you are treating "
+         "a horse and do not have a specific reason to do something else, this is the thing to "
+         "do."),
+        ("rep", "TP53", "Replace TP53",
+         "TP53 mutations are found in equine ocular squamous cell carcinoma, clustered between "
+         "roughly codons 80 and 180 in a pattern consistent with ultraviolet damage. No equine "
+         "tumour copy-number signature has been established, so the profile you have just run "
+         "will not point you at a target the way a canine one can; genotype the tumour."),
     ],
 }
 
@@ -90,6 +104,22 @@ def recommend(res: AneuploidyResult, tumor: str = "") -> List[Recommendation]:
             "actionable lesion is usually an exon 11 internal tandem duplication rather than extra "
             "copies.")
 
+    # 3b. the equine gain that needs its caveat stated before the generic locus rule reaches it:
+    #     at the Grey locus the extra copies are inherited, not acquired
+    if species == "horse" and calls.get("25") == "gain":
+        add("guide", "STX17", "Knock down STX17, with the germline caveat",
+            "ECA25 is gained and carries STX17 and NR4A3. Read this gain carefully: the Grey "
+            "locus duplication in STX17 intron 6 is germline, so every grey horse carries extra "
+            "copies in every cell, and a gain here may be the horse's genotype rather than "
+            "anything the tumour did. Further expansion of the duplication has been reported in "
+            "melanoma tissue, so compare the tumour against matched normal skin from the same "
+            "horse before you treat this as a tumour change. A knockdown that works on the "
+            "germline copy number is not selective for the tumour.")
+        add("guide", "NR4A3", "Knock down NR4A3, with the same germline caveat",
+            "NR4A3 sits next to STX17 on ECA25 and is overexpressed by the same germline Grey "
+            "locus duplication, so the caveat above applies to it unchanged: establish that the "
+            "copy number in the tumour exceeds the horse's own before building around it.")
+
     # 4. replace the tumour suppressors whose chromosome or arm is lost
     n_tsg = n_onc = 0
     for gene, (unit, role) in UNIT_GENES.get(species, {}).items():
@@ -132,8 +162,12 @@ def recommend(res: AneuploidyResult, tumor: str = "") -> List[Recommendation]:
     return recs
 
 
+_PREFIX = {"dog": "CFA", "horse": "ECA"}
+
+
 def _unit_label(species: str, unit: str) -> str:
-    return ("CFA" + unit) if species == "dog" else unit
+    """How the species' literature writes a unit: CFA13, ECA25, or the cat's bare A1p."""
+    return _PREFIX.get(species, "") + unit
 
 
 def signature_match(res: AneuploidyResult, tumor: str

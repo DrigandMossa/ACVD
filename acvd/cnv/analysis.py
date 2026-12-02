@@ -9,7 +9,8 @@ import math
 from typing import Dict, List, Optional
 
 from ..model import AneuploidyResult, Segment, UnitResult
-from ..parts.genome import BUILDS, UNIT_NOTES, n_units, unit_span, units, units_of
+from ..parts.genome import (BI_ARMED, BUILDS, UNIT_NOTES, n_units, unit_mode, unit_span, units,
+                            units_of)
 from ..parts.species import SPECIES, default_build, species_label
 from ..seqops import pick
 from .segments import weighted_median
@@ -112,14 +113,15 @@ def analyze_aneuploidy(segments: List[Segment], species: str = "dog", build: str
 
     by_unit = {u.unit: u for u in results}
     whole: List[str] = []
-    if spec["mode"] == "arm":
-        for chrom in dims:
-            sides = [by_unit[u].call for u in units_of(species, build, chrom)]
-            if len(sides) < 2:
-                continue          # no scorable p arm, so the q-arm call stands alone
-            for direction in ("gain", "loss"):
-                if all(c == direction for c in sides):
-                    whole.append("%s %s" % (chrom, direction))
+    for chrom in dims:
+        sides = [by_unit[u].call for u in units_of(species, build, chrom)]
+        if len(sides) < 2:
+            # Scored whole, or with no scorable p arm, so the single call stands alone and
+            # reporting it again as a whole-chromosome event would just repeat it.
+            continue
+        for direction in ("gain", "loss"):
+            if all(c == direction for c in sides):
+                whole.append("%s %s" % (chrom, direction))
     gains = sum(u.call == "gain" for u in results)
     losses = sum(u.call == "loss" for u in results)
     covered = sum(s.end - s.start for s in clipped)
@@ -137,9 +139,21 @@ def analyze_aneuploidy(segments: List[Segment], species: str = "dog", build: str
     if gains + losses < 3:
         notes.append("Few events were found. Check the baseline or ploidy before relying on the "
                      "aneuploidy-directed choices below.")
-    if spec["mode"] == "chromosome":
-        notes.append("Every %s autosome is acrocentric, so each unit here is a whole chromosome "
-                     "rather than an arm." % species_label(species).lower())
+    mode = unit_mode(species, build)
+    if mode == "chromosome":
+        bi = BI_ARMED.get(species, set())
+        if bi:
+            notes.append("%d of the %d %s autosomes are bi-armed, but %s annotates no centromere "
+                         "positions, so there are no coordinates to split them on and every unit "
+                         "here is a whole chromosome. A change confined to one arm of a bi-armed "
+                         "chromosome will show up as partial rather than as a call."
+                         % (len(bi), len(dims), species_label(species).lower(), spec["label"]))
+        else:
+            notes.append("Every %s autosome is acrocentric, so each unit here is a whole "
+                         "chromosome rather than an arm." % species_label(species).lower())
+    elif mode == "mixed":
+        notes.append("This karyotype is scored as a mixture: the chromosomes with a centromere "
+                     "position are split into arms and the rest are scored whole.")
     return AneuploidyResult(sample, species, build, value_type, desc, results, whole, gains,
                             losses, 100.0 * altered / covered, value_type == "cn" and base >= 3,
                             findings, notes)
