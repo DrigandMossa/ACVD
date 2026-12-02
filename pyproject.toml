@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "acvd"
-version = "1.0.0"
+version = "1.1.0"
 description = "Animal cancer gene therapy viral vector designer for dogs and cats, with species-aware copy-number analysis"
 readme = "README.md"
 requires-python = ">=3.8"
