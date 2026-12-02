@@ -79,9 +79,45 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Attach to the release
-        if: startsWith(github.ref, 'refs/tags/v')
+  publish:
+    name: publish the release
+    needs: build
+    if: always() && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: downloaded
+          merge-multiple: true
+
+      - name: Work out the tag
+        id: tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            echo "name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            # A manual build publishes the version the code declares, so that dispatching
+            # this workflow is enough to get a downloadable binary.
+            echo "name=v$(python -c 'import re,pathlib; print(re.search(chr(34)+r"([\d.]+)"+chr(34), pathlib.Path("acvd/version.py").read_text()).group(1))')" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${GITHUB_REF_NAME}" upload/* --clobber --repo "${GITHUB_REPOSITORY}"
+          TAG: ${{ steps.tag.outputs.name }}
+        run: |
+          set -euo pipefail
+          ls -l downloaded
+          # Creating the release creates the tag as well. A release made with the
+          # repository's own token does not trigger this workflow again, so there is no loop.
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "ACVD ${TAG#v}" --generate-notes
+          fi
+          gh release upload "$TAG" downloaded/* --clobber --repo "$GITHUB_REPOSITORY"
+          echo "published: $(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url -q .url)"
