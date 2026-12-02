@@ -1,0 +1,132 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: tests (${{ matrix.os }}, py${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # 3.8 is the floor the code claims; pinned to 22.04 because setup-python
+          # no longer ships a 3.8 build for every newer runner image.
+          - {os: ubuntu-22.04, python: "3.8"}
+          - {os: ubuntu-latest, python: "3.11"}
+          - {os: ubuntu-latest, python: "3.13"}
+          - {os: windows-latest, python: "3.13"}
+          - {os: macos-latest, python: "3.13"}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Check the package imports and byte-compiles
+        run: python -m compileall -q acvd
+
+      - name: Unit tests
+        run: python -m unittest discover -v
+
+      - name: Smoke test the command-line modes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m acvd --version
+          python -m acvd --list > /dev/null
+          python -m acvd --species cat --list > /dev/null
+
+          # --- dog: copy number, then a design taken from it -------------------
+          python -m acvd --example-cnv dog.tsv
+          python -m acvd --cnv dog.tsv --out smoke > /dev/null
+          python -m acvd --cnv dog.tsv --tumor urothelial --design-from-cnv 1 --out smoke > /dev/null
+          test -f smoke/dog_aneuploidy.txt
+          test -f smoke/dog_units.tsv
+
+          # --- cat: the same path on the other karyotype -----------------------
+          python -m acvd --species cat --example-cnv cat.tsv
+          python -m acvd --species cat --cnv cat.tsv --out smoke > /dev/null
+          test -f smoke/cat_aneuploidy.txt
+          grep -q "scorable arms" smoke/cat_aneuploidy.txt
+          grep -q "scorable whole chromosomes" smoke/dog_aneuploidy.txt
+
+          # a file for the wrong species must be refused, not silently misread
+          if python -m acvd --species dog --cnv cat.tsv --out smoke > /dev/null 2>&1; then
+            echo "::error::a feline segment file should not parse as canine"
+            exit 1
+          fi
+
+          # --- designs, one per vector and strategy that matters ---------------
+          python -m acvd --strategy car --gene CD20 --marker EGFP --out smoke > /dev/null
+          python -m acvd --strategy guide --gene BRAF --variant V595E \
+            --target GTTGGAGCTGATGGCGTAGG --out smoke > /dev/null
+          python -m acvd --strategy xeno --gene "Human tyrosinase" --vector plasmid \
+            --out smoke > /dev/null
+          python -m acvd --vector cav2 --strategy cyt --gene "IL-12 (single chain)" \
+            --out smoke > /dev/null
+          python -m acvd --species cat --tumor oscc --strategy guide --gene EGFR \
+            --target GTTGGAGCTGATGGCGTAGG --out smoke > /dev/null
+
+          # --- ranking ---------------------------------------------------------
+          python -m acvd --strategy rep --gene TP53 --setting "in vivo" --rank --explain 1 \
+            --export-options --out smoke > /dev/null
+          python -m acvd --strategy rep --gene TP53 --setting "in vivo" --use-option 1 \
+            --out smoke > /dev/null
+          python -m acvd --species cat --strategy rep --gene TP53 --rank --out smoke > /dev/null
+          test -f smoke/dog_TP53_rep_vector_options.txt
+          test -f smoke/cat_TP53_rep_vector_options.txt
+          test -f smoke/option1/pAAV-dog-EF1a_TP53.gb
+
+          # --- species restrictions must be refused ----------------------------
+          if python -m acvd --species cat --vector cav2 --out smoke > /dev/null 2>&1; then
+            echo "::error::canine adenovirus should not be offered for a cat"
+            exit 1
+          fi
+          if python -m acvd --species cat --strategy xeno --out smoke > /dev/null 2>&1; then
+            echo "::error::xenogeneic vaccination should not be offered for a cat"
+            exit 1
+          fi
+
+          # --strict must fail on an oversized AAV cassette
+          if python -m acvd --vector aav --strategy xeno --gene "Human CSPG4" --strict \
+            --out smoke > /dev/null; then
+            echo "::error::--strict should have exited non-zero for an oversized AAV cassette"
+            exit 1
+          fi
+
+          ls smoke/*.gb smoke/*.fasta smoke/*.svg > /dev/null
+          echo "smoke test produced $(ls smoke | wc -l) files"
+
+      - name: Check the installed console script
+        shell: bash
+        run: |
+          set -euo pipefail
+          pip install .
+          acvd --list > /dev/null
+          acvd --gene TP53 --out installed > /dev/null
+          test -f installed/pLV-dog-EF1a_TP53.gb
+          acvd --species cat --gene TP53 --out installed > /dev/null
+          test -f installed/pLV-cat-EF1a_TP53.gb
+
+  lint:
+    name: style (informational)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install flake8
+      - name: Hard errors only (syntax, undefined names)
+        run: flake8 acvd tests --count --select=E9,F63,F7,F82 --show-source
+      - name: Full report (does not fail the build)
+        run: flake8 acvd tests --count --max-line-length=110 --statistics --exit-zero

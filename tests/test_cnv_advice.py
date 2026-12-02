@@ -1,0 +1,216 @@
+import unittest
+
+from acvd.cnv import (analyze_aneuploidy, basis_text, config_from_recommendation,
+                      example_cnv_text, matching_tumors, parse_segments, preferred_vector,
+                      recommend, signature_match)
+from acvd.model import Config
+from acvd.parts import GENES, STRATEGIES, TUMORS, strategies_for
+
+
+def analyse_example(species="dog"):
+    segments, vtype, notes, sample = parse_segments(example_cnv_text(species), species=species)
+    return analyze_aneuploidy(segments, species, value_type=vtype, sample=sample, notes=notes)
+
+
+class DogSuggestions(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.res = analyse_example("dog")
+        cls.recs = recommend(cls.res)
+
+    def pairs(self):
+        return [(r.strategy, r.gene) for r in self.recs]
+
+    def test_mhc_loss_puts_an_mhc_independent_payload_first(self):
+        self.assertEqual(self.pairs()[0],
+                         ("flag", "Bispecific T-cell engager (secreted)"))
+        self.assertIn("CFA12", self.recs[0].reason)
+        self.assertIn("MHC-I", self.recs[0].reason)
+
+    def test_lost_chromosomes_suggest_replacing_their_tumour_suppressors(self):
+        self.assertIn(("rep", "TP53"), self.pairs())
+        self.assertIn("CFA5", dict((r.gene, r.reason) for r in self.recs)["TP53"])
+
+    def test_gained_chromosomes_suggest_knocking_down_their_oncogenes(self):
+        self.assertIn(("guide", "MYC"), self.pairs())
+        self.assertIn(("guide", "KIT"), self.pairs())
+
+    def test_the_cfa13_rule_explains_that_the_gain_is_not_specific(self):
+        kit = next(r for r in self.recs if r.gene == "KIT")
+        self.assertIn("most common recurrent chromosomal change", kit.reason)
+        self.assertIn("exon 11", kit.reason)
+
+    def test_the_xenogeneic_route_is_always_offered_for_the_dog(self):
+        self.assertIn(("xeno", "HuDo-CSPG4 chimera"), self.pairs())
+
+    def test_at_most_two_suppressors_and_two_annotated_oncogenes_are_offered(self):
+        self.assertLessEqual(len([r for r in self.recs if r.strategy == "rep"]), 2)
+        annotated = [r for r in self.recs if r.strategy == "guide" and r.gene in ("MYC", "BRAF")]
+        self.assertLessEqual(len(annotated), 2)
+
+    def test_no_duplicate_strategy_gene_pairs(self):
+        self.assertEqual(len(self.pairs()), len(set(self.pairs())))
+
+    def test_every_suggestion_names_a_strategy_and_gene_valid_for_the_species(self):
+        for rec in self.recs:
+            self.assertIn(rec.strategy, strategies_for("dog"), rec.gene)
+            self.assertEqual(rec.promoter, STRATEGIES[rec.strategy]["promoter"]["dog"])
+            self.assertTrue(rec.title and rec.reason, rec.gene)
+            if rec.gene in GENES:
+                self.assertIn("dog", GENES[rec.gene][2], rec.gene)
+
+    def test_annotation_only_genes_are_never_suggested(self):
+        for gene in ("MDM4", "MCL1"):
+            self.assertNotIn(gene, [r.gene for r in self.recs])
+
+    def test_oversized_suppressors_are_never_suggested_for_replacement(self):
+        for rec in self.recs:
+            if rec.strategy == "rep" and rec.gene in GENES:
+                self.assertLessEqual(GENES[rec.gene][0], 3000, rec.gene)
+
+    def test_a_quiet_genome_still_offers_the_species_defaults(self):
+        quiet = analyze_aneuploidy(
+            parse_segments("1\t1\t122000000\t0.0\n", species="dog")[0], "dog",
+            value_type="log2", center=False)
+        self.assertEqual([(r.strategy, r.gene) for r in recommend(quiet)],
+                         [("xeno", "HuDo-CSPG4 chimera"), ("flag", "CALR")])
+
+    def test_a_very_noisy_genome_adds_cytokine_support(self):
+        from acvd.parts import BUILDS
+        chroms = BUILDS["dog"]["canFam3"]["chroms"]
+        rows = ["%s\t0\t%d\t0.6" % (c, chroms[c][0]) for c in [str(i) for i in range(1, 12)]]
+        segments = parse_segments("\n".join(rows) + "\n", species="dog")[0]
+        res = analyze_aneuploidy(segments, "dog", value_type="log2", center=False)
+        self.assertGreaterEqual(res.score, 8)
+        self.assertIn(("cyt", "IL-12 (single chain)"),
+                      [(r.strategy, r.gene) for r in recommend(res)])
+
+
+class CatSuggestions(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.res = analyse_example("cat")
+        cls.recs = recommend(cls.res)
+
+    def pairs(self):
+        return [(r.strategy, r.gene) for r in self.recs]
+
+    def test_the_feline_prognostic_signature_argues_for_an_immune_approach(self):
+        self.assertIn(("cyt", "IL-12 (single chain)"), self.pairs())
+
+    def test_the_species_defaults_are_the_feline_ones(self):
+        self.assertIn(("cyt", "GM-CSF"), self.pairs())
+        self.assertIn(("rep", "TP53"), self.pairs())
+
+    def test_dog_only_strategies_and_genes_are_never_suggested_for_a_cat(self):
+        for rec in self.recs:
+            self.assertIn(rec.strategy, strategies_for("cat"), rec.strategy)
+            self.assertNotEqual(rec.strategy, "xeno")
+            if rec.gene in GENES:
+                self.assertIn("cat", GENES[rec.gene][2], rec.gene)
+
+    def test_the_cat_has_no_gene_annotations_so_no_locus_rules_fire(self):
+        titles = [r.title for r in self.recs]
+        self.assertFalse(any(t.startswith("Replace PTEN") for t in titles))
+        self.assertFalse(any(t.startswith("Knock down MYC") for t in titles))
+
+
+class TumourTypes(unittest.TestCase):
+    def test_a_tumour_type_puts_its_published_approach_first(self):
+        res = analyse_example("dog")
+        recs = recommend(res, "urothelial")
+        self.assertEqual((recs[0].strategy, recs[0].gene), ("guide", "BRAF"))
+        self.assertIn("V595E", recs[0].reason)
+
+    def test_the_signature_fit_is_reported_in_the_reason(self):
+        res = analyse_example("dog")
+        recs = recommend(res, "urothelial")
+        self.assertIn("3 of the 3 copy-number changes", recs[0].reason)
+
+    def test_a_partly_matching_signature_lists_what_is_missing(self):
+        res = analyse_example("dog")
+        recs = recommend(res, "mct")
+        self.assertIn("2 of the 3", recs[0].reason)
+        self.assertIn("38 gain", recs[0].reason)
+
+    def test_signature_match_splits_present_from_absent(self):
+        res = analyse_example("dog")
+        present, absent = signature_match(res, "urothelial")
+        self.assertEqual(sorted(present), [("13", "gain"), ("19", "loss"), ("36", "gain")])
+        self.assertEqual(absent, [])
+
+    def test_a_tumour_without_a_signature_matches_nothing(self):
+        res = analyse_example("cat")
+        self.assertEqual(signature_match(res, "fiss"), ([], []))
+
+    def test_matching_tumours_ranks_the_best_fit_first(self):
+        res = analyse_example("dog")
+        matches = matching_tumors(res)
+        self.assertEqual(matches[0][0], "urothelial")
+        self.assertEqual(matches[0][1:], (3, 3))
+        self.assertIn("mct", [m[0] for m in matches])
+
+    def test_tumours_whose_signature_is_mostly_absent_are_not_listed(self):
+        res = analyse_example("dog")
+        listed = [m[0] for m in matching_tumors(res)]
+        self.assertNotIn("hs", listed)
+        self.assertNotIn("lymphoma", listed)
+
+    def test_a_tumour_without_a_signature_is_never_listed_as_a_match(self):
+        res = analyse_example("cat")
+        for key, _hit, _total in matching_tumors(res):
+            self.assertTrue(TUMORS["cat"][key]["signature"], key)
+
+    def test_the_feline_mammary_signature_is_recognised(self):
+        res = analyse_example("cat")
+        self.assertEqual([m[0] for m in matching_tumors(res)], ["mammary"])
+
+    def test_an_unknown_tumour_key_is_ignored_rather_than_crashing(self):
+        res = analyse_example("dog")
+        self.assertTrue(recommend(res, "not-a-tumour"))
+
+
+class Basis(unittest.TestCase):
+    def test_basis_text_records_the_species_score_and_chosen_design(self):
+        res = analyse_example("dog")
+        rec = recommend(res)[0]
+        text = basis_text(res, rec)
+        self.assertIn("dog", text)
+        self.assertIn("score 5", text)
+        self.assertIn("2 gains, 3 losses", text)
+        self.assertIn(rec.title, text)
+        self.assertIn(rec.reason, text)
+
+    def test_sample_name_is_included_when_known(self):
+        res = analyse_example("dog")
+        res.sample = "Patient-7"
+        self.assertIn("Patient-7", basis_text(res, recommend(res)[0]))
+
+
+class ApplyToConfig(unittest.TestCase):
+    def setUp(self):
+        self.rec = recommend(analyse_example("dog"))[0]
+
+    def test_strategy_gene_promoter_and_basis_are_applied(self):
+        cfg = config_from_recommendation(Config(), self.rec, "because")
+        self.assertEqual((cfg.strategy, cfg.gene, cfg.basis),
+                         (self.rec.strategy, self.rec.gene, "because"))
+        self.assertEqual(cfg.promoter, self.rec.promoter)
+
+    def test_an_explicit_promoter_can_be_kept(self):
+        cfg = config_from_recommendation(Config(promoter="CMV"), self.rec, "because",
+                                         keep_promoter=True)
+        self.assertEqual(cfg.promoter, "CMV")
+
+
+class PreferredVector(unittest.TestCase):
+    def test_vaccination_prefers_a_plasmid_and_car_prefers_lentivirus(self):
+        self.assertEqual(preferred_vector("dog", "xeno"), "plasmid")
+        self.assertEqual(preferred_vector("dog", "car"), "lenti")
+
+    def test_other_strategies_express_no_preference(self):
+        self.assertIsNone(preferred_vector("dog", "rep"))
+
+
+if __name__ == "__main__":
+    unittest.main()
