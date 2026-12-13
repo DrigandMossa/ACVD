@@ -9,7 +9,7 @@ from ..cnv.analysis import analyze_aneuploidy, aneuploidy_level
 from ..cnv.report import aneuploidy_report, example_cnv_text, unit_word
 from ..cnv.segments import parse_segments
 from ..model import AneuploidyResult, Recommendation
-from ..parts.genome import BUILDS, n_units
+from ..parts.genome import BUILDS, GREY_STATES, n_units
 from ..parts.species import default_build, species_label
 from ..parts.strategies import STRATEGIES
 from ..parts.tumors import TUMORS
@@ -32,6 +32,10 @@ class AneuploidyWindow:
                         sample="", gain="0.2", loss="-0.2")
         self.v = {k: tk.StringVar(value=val) for k, val in defaults.items()}
         self.center = tk.BooleanVar(value=True)
+        # The Grey locus on ECA25 is a germline duplication, so these two are what tell a gain
+        # there apart from the horse's own genotype. They default to the cautious answer.
+        self.grey = tk.StringVar(value=GREY_STATES[0])
+        self.matched_normal = tk.BooleanVar(value=False)
         top.columnconfigure(0, weight=1)
         top.rowconfigure(4, weight=2)
         top.rowconfigure(6, weight=1)
@@ -71,6 +75,20 @@ class AneuploidyWindow:
         ttk.Checkbutton(opts, text="Centre log2 on median", variable=self.center).grid(
             row=0, column=col, padx=(0, 12))
         ttk.Button(opts, text="Analyze", command=self.run).grid(row=0, column=col + 1)
+        if self.species == "horse":
+            gate = ttk.Frame(opts)
+            gate.grid(row=1, column=0, columnspan=col + 2, sticky="w", pady=(8, 0))
+            ttk.Label(gate, text="Grey").grid(row=0, column=0, padx=(0, 4))
+            ttk.Combobox(gate, textvariable=self.grey, values=list(GREY_STATES), width=10,
+                         state="readonly").grid(row=0, column=1, padx=(0, 12))
+            ttk.Checkbutton(gate, text="Matched normal from the same horse analysed",
+                            variable=self.matched_normal).grid(row=0, column=2, padx=(0, 12))
+            ttk.Label(gate, wraplength=820, justify="left", foreground="#587083",
+                      text="The Grey locus duplication in STX17 intron 6 is germline, so a gain "
+                           "over ECA25 can be the horse's own genotype. Suggestions that target "
+                           "it are withheld until the horse is recorded as not grey and a matched "
+                           "normal is analysed alongside the tumour.").grid(
+                row=1, column=0, columnspan=3, sticky="w", pady=(4, 0))
 
         self.summary = ttk.Label(top, wraplength=980, justify="left", padding=(12, 8))
         self.summary.grid(row=3, column=0, sticky="ew")
@@ -159,8 +177,10 @@ class AneuploidyWindow:
             sample = self.v["sample"].get().strip() or None
             segments, vtype, notes, sample_name = parse_segments(text, self.v["vtype"].get(),
                                                                  sample, self.species)
+            grey = self.grey.get() if self.species == "horse" else "unknown"
             result = analyze_aneuploidy(segments, self.species, self.v["build"].get(), vtype,
-                                        ploidy, self.center.get(), gain, loss, sample_name, notes)
+                                        ploidy, self.center.get(), gain, loss, sample_name, notes,
+                                        grey, self.matched_normal.get())
         except (ValueError, OSError) as exc:
             messagebox.showerror("Could not analyze the file", str(exc))
             return
@@ -184,7 +204,8 @@ class AneuploidyWindow:
                  % (res.score, n_units(res.species, res.build),
                     unit_word(res.species, res.build, plural=True),
                     count_noun(res.gains, "gain"), count_noun(res.losses, "loss", "losses"),
-                    aneuploidy_level(res.score), res.fga, whole, match_text, " ".join(res.notes)))
+                    aneuploidy_level(res.score, n_units(res.species, res.build)),
+                    res.fga, whole, match_text, " ".join(res.notes)))
         self.unit_tree.delete(*self.unit_tree.get_children())
         for u in res.units:
             self.unit_tree.insert("", "end", text=u.unit, tags=(u.call.replace(" ", "_"),),

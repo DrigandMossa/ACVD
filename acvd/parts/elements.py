@@ -59,6 +59,91 @@ PROMOTER_NOTES = {
              "cells before relying on it.",
 }
 
+# ---------------------------------------------------------------------------
+# Where each borrowed element comes from and where its behaviour was measured.
+#
+# Almost every element in this catalogue was characterized in something other than a dog, a
+# cat or a horse, and a length in base pairs says nothing about that.  element -> (what the
+# element is and where it comes from, where its behaviour has been measured, what this
+# library has and has not traced for the target species).  "Not traced here" means exactly
+# that: this library has no source for it, which is not the same as there being none.
+# ---------------------------------------------------------------------------
+MEASURED_IN = {
+    "CMV": ("the human cytomegalovirus immediate-early promoter",
+            "human and rodent cells, and widely in veterinary constructs",
+            "Silencing over time is reported in several systems. No canine, feline or equine "
+            "comparison is traced here."),
+    "EF1a": ("the promoter and first intron of the human EEF1A1 gene",
+             "human and rodent cells",
+             "No canine, feline or equine comparison is traced here."),
+    "EFS": ("the human EEF1A1 core promoter with the intron removed",
+            "human and rodent cells",
+            "The intron is what was dropped to save space, so expect less expression than EF1a. "
+            "No canine, feline or equine comparison is traced here."),
+    "CAG": ("a cytomegalovirus enhancer in front of the chicken beta-actin promoter",
+            "rodent and human cells",
+            "No canine, feline or equine comparison is traced here."),
+    "PGK": ("the mouse phosphoglycerate kinase 1 promoter", "mouse and human cells",
+            "No canine, feline or equine comparison is traced here."),
+    "UbC": ("the human ubiquitin C promoter", "human cells",
+            "No canine, feline or equine comparison is traced here."),
+    "SV40": ("the simian virus 40 early promoter", "primate and rodent lines",
+             "No canine, feline or equine comparison is traced here."),
+    "MND": ("the myeloproliferative sarcoma virus LTR with its negative control region deleted",
+            "murine cells, and human T cells in CAR work",
+            "It is offered here because it works in T cells. No canine, feline or equine "
+            "comparison is traced here, and the canine CD20 CAR-T work is not evidence about "
+            "this promoter in particular."),
+    "hTERT": ("the human TERT promoter", "human cells, and canine cells in a direct comparison",
+              "Reported to function equivalently in human and canine cells. Nothing equivalent "
+              "has been published in the cat or the horse."),
+    "Survivin": ("the human BIRC5 (survivin) promoter", "human tumour lines",
+                 "No canine, feline or equine comparison is traced here. cSurvivin is the "
+                 "characterized canine equivalent."),
+    "cTERT": ("the canine TERT promoter", "canine telomerase-positive tumour lines in vitro",
+              "Measured in the target species, but in cultured lines rather than in a patient."),
+    "cSurvivin": ("the canine survivin promoter", "canine tumour lines in vitro",
+                  "Measured in the target species, but in cultured lines rather than in a "
+                  "patient."),
+    "cCXCR4": ("the canine CXCR4 promoter", "canine tumour lines in vitro",
+               "Measured in the target species, but in cultured lines rather than in a patient."),
+    "EEE": ("the adenoviral E2F-enhanced E1a promoter", "canine tumour lines in vitro",
+            "Measured in the target species, but it is a viral promoter reading E2F activity in "
+            "cycling cells, so the selectivity is not canine-specific."),
+    "WPRE3": ("the 247 bp shortened woodchuck hepatitis virus post-transcriptional regulatory "
+              "element",
+              "neurons, in a published AAV comparison (Choi et al. 2014, Mol Brain 7:17); this "
+              "library has not traced which species those neurons came from",
+              "The 83% figure quoted elsewhere here is neuronal data, and a tumour cell is not a "
+              "neuron. No canine, feline or equine comparison is traced here."),
+}
+
+# Which species an element has actually been measured in, as far as this library can say, as
+# the adjective the designer uses ("canine", "feline", "equine"), because that is what the
+# messages are written with.  An element absent from this map has no species attached to its
+# measurements here, which is why measurement_note() calls its numbers borrowed rather than
+# staying silent.
+MEASURED_SPECIES = {"cTERT": ("canine",), "cSurvivin": ("canine",), "cCXCR4": ("canine",),
+                    "EEE": ("canine",), "hTERT": ("canine",)}
+
+
+def measurement_note(element: str, species: str = "") -> str:
+    """Where an element was measured, and whether that was in the species being designed for.
+
+    species is the adjective, as species_adj() gives it: canine, feline or equine.
+    """
+    entry = MEASURED_IN.get(element)
+    if not entry:
+        return ""
+    origin, measured, caveat = entry
+    text = ("Where this element was measured: %s is %s, and its behaviour has been measured in "
+            "%s. %s" % (element, origin, measured, caveat))
+    if species and species not in MEASURED_SPECIES.get(element, ()):
+        text += (" Nothing here was measured in %s cells, so the numbers are borrowed; "
+                 "confirm activity in %s cells before relying on them." % (species, species))
+    return text
+
+
 MARKERS = {"none": 0, "EGFP": 720, "mCherry": 711, "Puro": 600, "Neo": 795,
            "Blast": 399, "Hygro": 1026}
 POLYA = {"bGH": 225, "SV40": 122, "none": 0}

@@ -75,6 +75,15 @@ class VectorOption:
         """The score shown to the user: 0 when the cassette does not fit the vector."""
         return self.total if self.feasible else 0
 
+    @property
+    def maximum(self) -> int:
+        """What a perfect score would be here: 100 by default, or the weights in force.
+
+        Read from the criteria this option was actually scored on rather than written as 100,
+        so a changed weight cannot leave the denominator saying something untrue.
+        """
+        return sum(s.maximum for s in self.scores)
+
 
 @dataclass
 class RankingResult:
@@ -85,3 +94,6 @@ class RankingResult:
     setting_note: str
     options: List[VectorOption]
     optimized: bool = True    # False when modifications were switched off
+    # The criterion weights these options were scored on; None means the defaults.
+    criteria: Optional[List[Tuple[str, str, int]]] = None
+    cav2_prescreen: bool = False   # a serum titre screen was declared for canine adenovirus

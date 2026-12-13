@@ -9,7 +9,7 @@ from ..model import Config
 from ..parts.species import SPECIES, species_label
 from .model import RankingResult, VectorOption
 from .scoring import fmt_int
-from .tables import HOW_SCORES_WORK, VECTOR_LABEL, VECTOR_NOTES
+from .tables import NOT_RANKED, VECTOR_LABEL, VECTOR_NOTES, how_scores_work
 
 
 def fit_text(o: VectorOption) -> str:
@@ -142,8 +142,8 @@ def explain_option_parts(res: RankingResult, index: int) -> List[Tuple[str, str]
     o = res.options[index]
     parts: List[Tuple[str, str]] = [
         ("title", "%d. %s" % (o.rank, o.title)),
-        ("text", "Applicability %d of 100. Rank %d of %d. Cassette %s bp (%d%% of the %s bp limit)."
-         % (o.applicability, o.rank, len(res.options), fmt_int(o.cassette),
+        ("text", "Applicability %d of %d. Rank %d of %d. Cassette %s bp (%d%% of the %s bp limit)."
+         % (o.applicability, o.maximum, o.rank, len(res.options), fmt_int(o.cassette),
             round(100 * o.cassette / o.limit), fmt_int(o.limit)))]
     if not o.feasible:
         others = sum(s.maximum for s in o.scores if s.key != "capacity")
@@ -179,7 +179,8 @@ def explain_option_parts(res: RankingResult, index: int) -> List[Tuple[str, str]
         parts.append(("mute", "- " + SPECIES[res.species]["aav_note"]))
     for note in VECTOR_NOTES[o.vector]:
         parts.append(("mute", "- " + note))
-    parts.append(("mute", HOW_SCORES_WORK))
+    parts.append(("mute", how_scores_work(res.criteria)))
+    parts.append(("mute", NOT_RANKED))
     return parts
 
 
@@ -193,7 +194,7 @@ def explain_option(res: RankingResult, index: int, with_modifications: bool = Tr
 def options_report(res: RankingResult) -> str:
     title = "Vector options for %s (%s)" % (res.profile.name, species_label(res.species).lower())
     lines = [title, "=" * len(title), ranking_summary(res), "", options_table(res), "",
-             HOW_SCORES_WORK]
+             how_scores_work(res.criteria), "", NOT_RANKED]
     for i in range(len(res.options)):
         lines += ["", "-" * 72, explain_option(res, i).rstrip()]
     return "\n".join(lines) + "\n"
@@ -210,10 +211,10 @@ def write_options_report(res: RankingResult, outdir: str, stem: str) -> str:
 
 def basis_for_option(res: RankingResult, o: VectorOption) -> str:
     best = [s.label.lower() for s in o.scores if s.points >= 0.8 * s.maximum]
-    text = ("Vector option #%d of %d (%s) for the %s, applicability %d/100. Strongest points: %s. "
+    text = ("Vector option #%d of %d (%s) for the %s, applicability %d/%d. Strongest points: %s. "
             "Delivery setting: %s."
             % (o.rank, len(res.options), o.title, species_label(res.species).lower(),
-               o.applicability, ", ".join(best) or "none", res.setting))
+               o.applicability, o.maximum, ", ".join(best) or "none", res.setting))
     done = o.applied_mods
     if done:
         text += " Modifications: " + "; ".join("%s (%s)" % (m.title.lower(), m.change)

@@ -2,15 +2,20 @@ import os
 import tempfile
 import unittest
 
+from acvd.design.builder import build_design
 from acvd.model import Config
+from acvd.parts.elements import MEASURED_IN, measurement_note
 from acvd.parts import (CAPACITY, PROMOTERS, SPECIES_ORDER, STRATEGIES,
                         strategies_for)
 from acvd.ranking import (RANKED_VECTORS, arrangement_promoter, compare_line, config_for_option,
                           explain_option, explain_option_parts, fit_text, modification_parts,
                           options_report, options_table, parse_explain, profile_insert,
                           rank_vector_options, ranking_summary, write_options_report)
-from acvd.ranking.scoring import capacity_points, expression_points, insert_points
-from acvd.ranking.tables import ARRANGEMENTS_BY_STRATEGY
+from acvd.ranking.scoring import (capacity_points, expression_points, insert_points,
+                                  safety_points)
+from acvd.ranking.tables import (ARRANGEMENTS_BY_STRATEGY, CAV2_NO_SCREEN_PENALTY,
+                                 DEFAULT_WEIGHTS, NOT_RANKED, SAFETY, criteria_with,
+                                 how_scores_work, parse_weights)
 
 ORF = "ATG" + "GCG" * 100          # 303 bp, clean
 
@@ -417,6 +422,149 @@ class ExplainArgument(unittest.TestCase):
         for value in ("0", "10", "nope"):
             with self.assertRaises(ValueError):
                 parse_explain(value, 9)
+
+
+class TheCanineAdenovirusTitreScreen(unittest.TestCase):
+    """Most dogs are vaccinated against CAV2, so the safety score waits on a titre screen."""
+
+    def cav2_safety(self, **kw):
+        res = rank_vector_options(Config(gene="TP53", strategy="rep", species="dog"),
+                                  "in vivo", **kw)
+        option = next(o for o in res.options if o.vector == "cav2")
+        return option.score("safety")
+
+    def test_the_score_is_reduced_until_a_screen_is_declared(self):
+        unscreened = self.cav2_safety()
+        screened = self.cav2_safety(cav2_prescreen=True)
+        self.assertEqual(screened.points - unscreened.points, CAV2_NO_SCREEN_PENALTY)
+        self.assertEqual(screened.points, SAFETY["cav2"][0])
+
+    def test_the_reduced_score_says_what_would_restore_it(self):
+        reason = self.cav2_safety().reason
+        self.assertIn("neutralizing-antibody screen", reason)
+        self.assertIn("--cav2-prescreen", reason)
+        self.assertIn("not screened", self.cav2_safety().short)
+
+    def test_declaring_the_screen_is_not_a_promise_that_it_was_negative(self):
+        self.assertIn("A high titre still argues against the vector",
+                      self.cav2_safety(cav2_prescreen=True).reason)
+        self.assertIn("not a prediction that it will be negative", self.cav2_safety().reason)
+
+    def test_the_other_vectors_are_unaffected_by_the_declaration(self):
+        for vector in ("lenti", "aav"):
+            points = []
+            for pre in (False, True):
+                res = rank_vector_options(Config(gene="TP53", strategy="rep"), "in vivo",
+                                          cav2_prescreen=pre)
+                option = next(o for o in res.options if o.vector == vector)
+                points.append(option.score("safety").points)
+            self.assertEqual(points[0], points[1], vector)
+
+    def test_oncogene_modelling_is_still_not_scored_for_clinical_safety(self):
+        points, short, reason = safety_points("cav2", "model")
+        self.assertEqual(points, 10)
+        self.assertIn("Research use only", reason)
+        self.assertEqual(short, "research use")
+
+
+class TheRankingWeights(unittest.TestCase):
+    """The weights are printed with the scores and can be changed."""
+
+    def test_the_default_weights_still_add_up_to_a_hundred(self):
+        self.assertEqual(sum(DEFAULT_WEIGHTS.values()), 100)
+        self.assertEqual(rank().options[0].maximum, 100)
+
+    def test_a_changed_weight_moves_only_that_criterion_s_maximum(self):
+        res = rank_vector_options(Config(gene="TP53", strategy="rep"), "in vivo",
+                                  weights={"safety": 25})
+        safety = res.options[0].score("safety")
+        self.assertEqual(safety.maximum, 25)
+        for other in res.options[0].scores:
+            if other.key != "safety":
+                self.assertEqual(other.maximum, DEFAULT_WEIGHTS[other.key])
+
+    def test_a_criterion_keeps_its_share_when_it_is_rescaled(self):
+        plain = rank_vector_options(Config(gene="TP53", strategy="rep"), "in vivo")
+        doubled = rank_vector_options(Config(gene="TP53", strategy="rep"), "in vivo",
+                                      weights={"safety": 20})
+        for a, b in zip(plain.options, doubled.options):
+            self.assertEqual(b.score("safety").points, a.score("safety").points * 2)
+
+    def test_the_denominator_follows_the_weights_rather_than_saying_a_hundred(self):
+        res = rank_vector_options(Config(gene="TP53", strategy="rep"), "in vivo",
+                                  weights={"safety": 25})
+        self.assertEqual(res.options[0].maximum, 115)
+        self.assertIn("of 115", explain_option(res, 0))
+        self.assertNotIn("Applicability %d of 100" % res.options[0].applicability,
+                         explain_option(res, 0))
+
+    def test_the_rule_text_is_written_from_the_weights_in_force(self):
+        text = how_scores_work(criteria_with({"safety": 25}))
+        self.assertIn("vector safety profile 25", text)
+        self.assertIn("25 instead of 10", text)
+        self.assertIn("add up to 115", text)
+
+    def test_the_default_rule_text_says_nothing_about_changed_weights(self):
+        self.assertNotIn("instead of", how_scores_work())
+        self.assertIn("= 100", how_scores_work())
+
+    def test_weights_are_read_from_text_and_bad_ones_are_refused(self):
+        self.assertEqual(parse_weights("safety=25, capacity=20"), {"safety": 25, "capacity": 20})
+        self.assertEqual(parse_weights(""), {})
+        for bad in ("speed=10", "safety", "safety=lots", "safety=-1"):
+            with self.assertRaises(ValueError, msg=bad):
+                parse_weights(bad)
+
+
+class WhatIsNotRanked(unittest.TestCase):
+    """An excluded vector has not scored badly; it has not been scored."""
+
+    def test_the_report_says_which_vectors_are_left_out_and_why(self):
+        text = options_report(rank())
+        self.assertIn("plasmid is left out", text)
+        self.assertIn("has not scored badly here; it has not been scored", text)
+
+    def test_the_vaccine_strategy_is_told_that_the_published_route_is_a_plasmid(self):
+        self.assertIn("published canine work used a plasmid", NOT_RANKED)
+        self.assertIn(NOT_RANKED, options_report(rank(strategy="xeno", gene="HuDo-CSPG4 chimera")))
+
+    def test_no_ranked_option_is_a_plasmid(self):
+        for species in ("dog", "cat", "horse"):
+            self.assertNotIn("plasmid", RANKED_VECTORS[species])
+
+
+class WhereTheElementsWereMeasured(unittest.TestCase):
+    """A length in base pairs carries no species or tissue, so the catalogue says both."""
+
+    def test_a_borrowed_promoter_is_marked_as_borrowed(self):
+        note = measurement_note("EF1a", "canine")
+        self.assertIn("human EEF1A1", note)
+        self.assertIn("No canine, feline or equine comparison is traced here", note)
+        self.assertIn("confirm activity in canine cells", note)
+
+    def test_a_promoter_measured_in_the_species_is_not_called_borrowed(self):
+        note = measurement_note("cTERT", "canine")
+        self.assertIn("Measured in the target species", note)
+        self.assertNotIn("the numbers are borrowed", note)
+
+    def test_the_short_wpre_figure_is_marked_as_neuronal(self):
+        note = measurement_note("WPRE3", "feline")
+        self.assertIn("neurons", note)
+        self.assertIn("a tumour cell is not a neuron", note)
+        self.assertIn("has not traced which species", note)
+
+    def test_every_promoter_in_the_catalogue_says_where_it_was_measured(self):
+        for promoter in PROMOTERS:
+            self.assertIn(promoter, MEASURED_IN, promoter)
+
+    def test_an_unknown_element_gets_no_invented_provenance(self):
+        self.assertEqual(measurement_note("not an element", "canine"), "")
+
+    def test_the_designer_prints_it_with_the_design(self):
+        design = build_design(Config(species="horse", strategy="rep", gene="TP53",
+                                     promoter="EF1a"))
+        self.assertTrue(any("Where this element was measured" in text
+                            for _level, text in design.messages))
 
 
 if __name__ == "__main__":

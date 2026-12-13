@@ -7,7 +7,7 @@ from ..model import Config, Design, Feature
 from ..parts.elements import (BUILT_IN_IDS, CAPACITY, COSTIM, HINGES, LINKS, MARKERS, P2A_SEQ,
                               POLYA, PROMOTER_NOTES, PROMOTER_SPECIES, PROMOTERS, RESISTANCE,
                               SGRNA_SCAFFOLD, SHRNA_LOOP, TAGS, TUMOR_SELECTIVE,
-                              WPRE_SHORT_LEN)
+                              WPRE_SHORT_LEN, measurement_note)
 from ..parts.genes import GENES, VIRAL_TARGETS
 from ..parts.species import SPECIES, species_adj, species_label, vectors_for
 from ..parts.strategies import STRATEGIES, default_promoter, strategies_for
@@ -195,6 +195,14 @@ def build_design(cfg: Config) -> Design:
                              "active in %s cells before relying on it." % (prom, where, label.lower())))
     if prom in PROMOTER_NOTES:
         msgs.append(("info", PROMOTER_NOTES[prom]))
+    # Say where the element was measured as well as what it is: a length in base pairs carries
+    # no species or tissue, and almost every element here was characterized in something other
+    # than a dog, a cat or a horse.
+    measured = measurement_note(prom, species_adj(species))
+    if measured:
+        msgs.append(("info", measured))
+    if cfg.wpre and cfg.wpre_short:
+        msgs.append(("info", measurement_note("WPRE3", species_adj(species))))
     if prom in TUMOR_SELECTIVE and not is_guide:
         msgs.append(("info", "%s is a tumour-upregulated promoter, so expression is limited to cells "
                              "where it is active and is usually weaker than EF1a or CMV. Confirm "

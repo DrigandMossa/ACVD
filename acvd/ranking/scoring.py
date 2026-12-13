@@ -10,12 +10,41 @@ from ..parts.species import species_adj, species_label
 from ..parts.strategies import strategies_for
 from ..seqops import clean_sequence, pick
 from .model import InsertProfile
-from .tables import (CAPACITY, LENTI_HARD_LIMIT, PROMOTER_TRAITS, STRATEGY_NEEDS,
-                     STRENGTH_WORD, VECTOR_LABEL, arrangement_promoter)
+from .tables import (CAPACITY, CAV2_NO_SCREEN_PENALTY, CAV2_NO_SCREEN_SHORT, CAV2_NO_SCREEN_TEXT,
+                     CAV2_SCREENED_SHORT, CAV2_SCREENED_TEXT, LENTI_HARD_LIMIT, PROMOTER_TRAITS,
+                     SAFETY, STRATEGY_NEEDS, STRENGTH_WORD, VECTOR_LABEL, arrangement_promoter)
 
 
 def fmt_int(n: int) -> str:
     return format(n, ",")
+
+
+def safety_points(vector: str, strat: str, cav2_prescreen: bool = False) -> Tuple[int, str, str]:
+    """(points, short label, reason) for the vector safety criterion.
+
+    Canine adenovirus is the one vector here whose score depends on something about the
+    patient rather than only about the vector: most dogs are vaccinated against it, so the
+    score is reduced until a serum titre screen is declared.
+    """
+    if strat == "model":
+        return (10, "research use",
+                "Research use only: clinical safety is not scored for oncogene modelling.")
+    points, short, reason = SAFETY[vector]
+    if vector != "cav2":
+        return points, short, reason
+    if cav2_prescreen:
+        return points, CAV2_SCREENED_SHORT, reason + " " + CAV2_SCREENED_TEXT
+    return (max(0, points - CAV2_NO_SCREEN_PENALTY), CAV2_NO_SCREEN_SHORT,
+            reason + " " + CAV2_NO_SCREEN_TEXT)
+
+
+def rescale(points: int, old_max: int, new_max: int) -> int:
+    """A criterion's points moved onto a different weight, keeping the same share."""
+    if old_max == new_max:
+        return points
+    if old_max <= 0:
+        return 0
+    return int(round(points * new_max / old_max))
 
 
 def parse_setting(text: str) -> str:

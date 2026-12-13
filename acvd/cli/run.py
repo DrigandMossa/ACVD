@@ -71,7 +71,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                                                                     args.sample, species)
             result = analyze_aneuploidy(segments, species, build, vtype, args.ploidy,
                                         not args.no_center, args.gain_threshold,
-                                        args.loss_threshold, sample_name, notes)
+                                        args.loss_threshold, sample_name, notes,
+                                        args.grey, args.matched_normal)
             recs = recommend(result, args.tumor)
             if args.design_from_cnv is not None and not 1 <= args.design_from_cnv <= len(recs):
                 raise ValueError("--design-from-cnv must be between 1 and %d." % len(recs))

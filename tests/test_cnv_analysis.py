@@ -1,7 +1,10 @@
 import unittest
 
 from acvd.cnv import analyze_aneuploidy, aneuploidy_level, example_cnv_text, parse_segments
+from acvd.cnv.analysis import (HUMAN_INTERMEDIATE_MAX, HUMAN_LOW_MAX, HUMAN_SCORABLE_UNITS,
+                               level_basis, level_cuts)
 from acvd.model import Segment
+from acvd.parts.genome import CENTROMERE_EXEMPT, CENTROMERE_STATUS, centromere, citation
 from acvd.parts import (BUILDS, SPECIES_ORDER, default_build, n_units, unit_mode, unit_span,
                         units)
 
@@ -401,6 +404,72 @@ class Levels(unittest.TestCase):
         self.assertEqual(aneuploidy_level(3), "intermediate")
         self.assertEqual(aneuploidy_level(9), "intermediate")
         self.assertEqual(aneuploidy_level(10), "high")
+
+
+class LevelsScaledToTheKaryotype(unittest.TestCase):
+    """A raw score is not comparable across karyotypes with different numbers of units."""
+
+    def test_the_human_cuts_are_unchanged_when_no_karyotype_is_given(self):
+        self.assertEqual(level_cuts(), (HUMAN_LOW_MAX, HUMAN_INTERMEDIATE_MAX))
+        self.assertEqual(level_cuts(HUMAN_SCORABLE_UNITS), (HUMAN_LOW_MAX, HUMAN_INTERMEDIATE_MAX))
+
+    def test_a_smaller_karyotype_tightens_the_cuts(self):
+        self.assertEqual(level_cuts(n_units("dog", "canFam3")), (2, 9))
+        self.assertEqual(level_cuts(n_units("cat", "felCat9")), (2, 8))
+        self.assertEqual(level_cuts(n_units("horse", "equCab3")), (2, 7))
+
+    def test_the_same_score_can_read_differently_in_two_karyotypes(self):
+        horse_units = n_units("horse", "equCab3")
+        self.assertEqual(aneuploidy_level(8, HUMAN_SCORABLE_UNITS), "intermediate")
+        self.assertEqual(aneuploidy_level(8, horse_units), "high")
+
+    def test_the_cuts_never_collapse_for_a_very_small_karyotype(self):
+        low, intermediate = level_cuts(3)
+        self.assertGreaterEqual(low, 1)
+        self.assertGreater(intermediate, low)
+
+    def test_the_report_says_which_cuts_the_level_was_read_against(self):
+        self.assertIn("scaled from 39 scorable autosomal arms", level_basis(31))
+        self.assertIn("31 units scored here", level_basis(31))
+        self.assertIn("human cuts", level_basis())
+
+
+class TheMissingEquineCentromeres(unittest.TestCase):
+    """EquCab3.0 gives no centromere positions, and none is invented to fill the gap."""
+
+    def analyse(self, species):
+        segments, vtype, notes, sample = parse_segments(example_cnv_text(species), species=species)
+        return analyze_aneuploidy(segments, species, value_type=vtype, notes=notes)
+
+    def test_no_equine_centromere_position_is_recorded(self):
+        for chrom in BUILDS["horse"]["equCab3"]["chroms"]:
+            self.assertIsNone(centromere("horse", "equCab3", chrom), chrom)
+
+    def test_the_horse_is_told_the_positions_are_untraced_rather_than_absent(self):
+        notes = " ".join(self.analyse("horse").notes)
+        self.assertIn("has not traced a coordinate", notes)
+        self.assertIn("ECA1 to ECA13", notes)
+
+    def test_the_mechanism_is_in_place_rather_than_missing(self):
+        self.assertIn("give a chromosome a centromere position in BUILDS",
+                      CENTROMERE_STATUS["horse"])
+
+    def test_eca11_is_exempt_in_principle_and_says_why(self):
+        what, why = CENTROMERE_EXEMPT["horse"]["11"]
+        self.assertIn("evolutionary new centromere", what)
+        self.assertIn("satellite-free", why)
+        self.assertIn("PMID 25413176", why)
+        self.assertIn("chr11:27,592,872-28,352,430", why)
+
+    def test_an_untraced_citation_is_not_dressed_up_as_a_sourced_one(self):
+        self.assertNotIn("PMID", citation("eca11_locus"))
+        self.assertIn("not traced", citation("eca11_locus"))
+        self.assertIn("PMID 25413176", citation("centromere_sliding"))
+
+    def test_the_exemption_reaches_the_report_for_the_horse_only(self):
+        self.assertTrue(any("ECA11" in n for n in self.analyse("horse").notes))
+        for species in ("dog", "cat"):
+            self.assertFalse(any("ECA11" in n for n in self.analyse(species).notes), species)
 
 
 if __name__ == "__main__":

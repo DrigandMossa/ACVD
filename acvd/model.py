@@ -95,6 +95,9 @@ class AneuploidyResult:
     wgd_suspected: bool
     findings: List[Tuple[str, str]]
     notes: List[str]
+    grey: str = "unknown"          # horse only: the Grey locus on ECA25 is a germline CNV
+    matched_normal: bool = False   # a matched normal from the same animal was supplied
+    gated: List[str] = field(default_factory=list)   # suggestions withheld, and why
 
     @property
     def score(self) -> int:

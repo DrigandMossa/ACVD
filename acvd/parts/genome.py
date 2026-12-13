@@ -22,6 +22,13 @@ A chromosome whose centromere is None is scored as one whole-chromosome unit; a 
 with a centromere is split into a p and a q arm.  Supplying a centromere for a horse
 chromosome would move it to arm scoring with no code change, which is the point of keeping
 the decision per chromosome.
+
+On the missing equine centromere positions, read CENTROMERE_STATUS below before filling any
+in.  No EquCab3.0 coordinate for the centromere of ECA1 to ECA13 has been traced for this
+library, so none is written here: an invented position would split a chromosome at the wrong
+place and the arm calls would look authoritative while being wrong.  ECA11 is a separate
+case again, and CENTROMERE_EXEMPT records why a coordinate for it would be wrong in
+principle rather than merely untraced.
 """
 
 from typing import Dict, List, Optional, Tuple
@@ -106,6 +113,87 @@ BI_ARMED: Dict[str, set] = {
     "cat": set(_FELCAT9) - _CAT_NO_P_ARM,             # every feline autosome but F1 and F2
     "horse": {str(i) for i in range(1, 14)},          # ECA1 to ECA13
 }
+
+
+# ---------------------------------------------------------------------------
+# Sources for the claims this module makes, as key -> (short label, full citation, PMID).
+# A PMID of None means this library has not traced one, and the label says so rather than
+# leaving the claim looking sourced.
+# ---------------------------------------------------------------------------
+REFERENCES: Dict[str, Tuple[str, str, Optional[str]]] = {
+    "centromere_sliding": (
+        "Purgato et al. 2015",
+        "Purgato S, Belloni E, Piras FM, et al. Centromere sliding on a mammalian chromosome. "
+        "Chromosoma 2015;124(2):277-287.",
+        "25413176"),
+    "eca11_locus": (
+        "Communications Biology 2023, PMC10514049 (author list not traced here)",
+        "The EquCab3.0 survey of the ECA11 evolutionary new centromere. Communications Biology "
+        "2023; read here as PMC10514049. This library has not traced the author list or the PMID, "
+        "so the citation is given by its PMC identifier only.",
+        None),
+}
+
+
+def citation(key: str) -> str:
+    """'Label, PMID nnnn' where a PMID was traced, and the bare label where none was."""
+    label, _full, pmid = REFERENCES[key]
+    return "%s, PMID %s" % (label, pmid) if pmid else label
+
+
+# Chromosomes whose centromere position is deliberately left out because a single coordinate
+# would misrepresent the biology, not merely because this library has not looked it up.
+# unit -> (what is there, why no coordinate is given).
+CENTROMERE_EXEMPT: Dict[str, Dict[str, Tuple[str, str]]] = {
+    "horse": {
+        "11": ("an evolutionary new centromere",
+               "The ECA11 centromere is satellite-free and its CENP-A domain slides: at least "
+               "seven distinct domains of roughly 80 to 160 kb have been mapped across about "
+               "500 kb of the same locus, the positions are inherited as epialleles and can "
+               "move within a single generation, and no functionally homozygous individual was "
+               "observed (%s). In EquCab3.0 the locus that replaced the ancestral centromere is "
+               "chr11:27,592,872-28,352,430 (%s). One number cannot stand for a position that "
+               "differs between individuals, so ECA11 is scored whole here on purpose and would "
+               "stay that way even if the other twelve bi-armed chromosomes were mapped."
+               % (citation("centromere_sliding"), citation("eca11_locus"))),
+    },
+}
+
+
+# What is known about the missing centromere positions of a build, per species.  This is
+# printed with the calls so that "scored whole" does not read as "acrocentric".
+CENTROMERE_STATUS: Dict[str, str] = {
+    "dog": "Every canine autosome is acrocentric, so there is no centromere position to look "
+           "for and nothing is missing.",
+    "cat": "Felis_catus_9.0 annotates the centromere gaps, so the feline positions used here "
+           "come from the assembly itself.",
+    "horse": "EquCab3.0 annotates no centromere positions. This library has not traced a "
+             "coordinate for the centromere of ECA1 to ECA13 in EquCab3.0 coordinates, so none "
+             "is recorded and all thirteen are scored whole. The mechanism is in place rather "
+             "than missing: give a chromosome a centromere position in BUILDS and it is scored "
+             "as two arms with no further change. ECA11 is the exception in principle as well as "
+             "in practice; see CENTROMERE_EXEMPT.",
+}
+
+
+# Why a species' gene table is empty, where it is.  An empty table makes the gene-directed
+# step of the suggestions yield nothing, which has to be said out loud: silence there reads
+# as "no driver gene is affected" when it means "this library has no gene table to check".
+UNIT_GENES_GAP: Dict[str, str] = {
+    "cat": "This library has no feline cancer-gene table, because the published feline "
+           "copy-number work reports regions rather than single driver genes. The step that "
+           "replaces a lost tumour suppressor or knocks down a gained oncogene therefore has "
+           "nothing to check for the cat and contributes no suggestion at all. Read that as a "
+           "gap in the library, not as a finding that no driver gene is affected: use the "
+           "feline region notes above and genotype the tumour.",
+}
+
+
+# The Grey locus sits in STX17 intron 6 on ECA25 and the extra copies are germline, so a gain
+# there can be the horse's own genotype.  Nothing downstream may treat it as a tumour change
+# until the horse's grey status and a matched normal are both accounted for.
+GREY_LOCUS_UNIT = "25"
+GREY_STATES: Tuple[str, ...] = ("unknown", "grey", "not grey")
 
 
 def builds_for(species: str) -> List[str]:

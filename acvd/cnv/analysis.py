@@ -8,24 +8,54 @@ two arms.  A build may also be a mixture of the two.  See parts/genome.py for th
 """
 
 import math
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from ..model import AneuploidyResult, Segment, UnitResult
-from ..parts.genome import (BI_ARMED, BUILDS, UNIT_NOTES, n_units, unit_mode, unit_span, units,
-                            units_of)
+from ..parts.genome import (BI_ARMED, BUILDS, CENTROMERE_EXEMPT, CENTROMERE_STATUS,
+                            GREY_LOCUS_UNIT, GREY_STATES, UNIT_GENES, UNIT_GENES_GAP, UNIT_NOTES,
+                            n_units, unit_mode, unit_span, units, units_of)
 from ..parts.species import SPECIES, default_build, species_label
 from ..seqops import pick
 from .segments import weighted_median
 
 
-def aneuploidy_level(score: int) -> str:
+# The human bins are set against the 39 scorable autosomal arms of the human karyotype, so a
+# score from a karyotype with fewer scorable units is not on the same scale.
+HUMAN_SCORABLE_UNITS = 39
+HUMAN_LOW_MAX = 2
+HUMAN_INTERMEDIATE_MAX = 9
+
+
+def level_cuts(units_scored: Optional[int] = None) -> Tuple[int, int]:
+    """(highest low score, highest intermediate score) for a karyotype of this many units."""
+    if not units_scored or units_scored == HUMAN_SCORABLE_UNITS:
+        return HUMAN_LOW_MAX, HUMAN_INTERMEDIATE_MAX
+    scale = units_scored / HUMAN_SCORABLE_UNITS
+    return max(1, round(HUMAN_LOW_MAX * scale)), max(2, round(HUMAN_INTERMEDIATE_MAX * scale))
+
+
+def aneuploidy_level(score: int, units_scored: Optional[int] = None) -> str:
     """Rough orientation bins only; compare with the distribution for your tumour type.
 
-    The bins are the ones used for the 39 scorable autosomal arms in human work.  The dog
-    has 38 scorable units, the cat 34 and the horse 31, close enough that the same bins
-    carry over, but they are an orientation and not a diagnosis.
+    The bins come from human work, where 39 autosomal arms are scorable.  The dog has 38
+    scorable units, the cat 34 and the horse 31, so a raw score is not comparable across the
+    three: 9 changes out of 31 feline-sized units is a larger share of the karyotype than 9
+    out of 39.  Pass units_scored and the cuts are scaled to that karyotype; leave it out and
+    the unscaled human cuts are used, which is what a bare score means.
     """
-    return "low" if score <= 2 else ("intermediate" if score <= 9 else "high")
+    low, intermediate = level_cuts(units_scored)
+    return "low" if score <= low else ("intermediate" if score <= intermediate else "high")
+
+
+def level_basis(units_scored: Optional[int] = None) -> str:
+    """One clause saying which cuts a level was read against."""
+    low, intermediate = level_cuts(units_scored)
+    if not units_scored or units_scored == HUMAN_SCORABLE_UNITS:
+        return ("read against the human cuts of %d and %d, over 39 scorable autosomal arms"
+                % (low, intermediate))
+    return ("cuts of %d and %d, the human cuts of %d and %d scaled from 39 scorable autosomal "
+            "arms to the %d units scored here"
+            % (low, intermediate, HUMAN_LOW_MAX, HUMAN_INTERMEDIATE_MAX, units_scored))
 
 
 def _naming(species: str, build: str) -> str:
@@ -37,7 +67,9 @@ def _naming(species: str, build: str) -> str:
 def analyze_aneuploidy(segments: List[Segment], species: str = "dog", build: str = "",
                        value_type: str = "log2", ploidy: Optional[float] = None,
                        center: bool = True, gain: float = 0.2, loss: float = -0.2,
-                       sample: str = "", notes: Optional[List[str]] = None) -> AneuploidyResult:
+                       sample: str = "", notes: Optional[List[str]] = None,
+                       grey: str = "unknown",
+                       matched_normal: bool = False) -> AneuploidyResult:
     """Call gains and losses per karyotype unit and compute an aneuploidy score.
 
     A unit is called gained or lost when at least 80% of its covered length changes in one
@@ -49,6 +81,10 @@ def analyze_aneuploidy(segments: List[Segment], species: str = "dog", build: str
     build = pick(build or default_build(species), BUILDS[species],
                  "genome build for the %s" % species_label(species).lower())
     value_type = pick(value_type, ["cn", "log2"], "value type")
+    grey = pick(grey or "unknown", list(GREY_STATES), "grey status")
+    if species != "horse" and grey != "unknown":
+        raise ValueError("Grey status applies to the horse only: the Grey locus is an equine "
+                         "germline copy-number variant on ECA25.")
     if not (gain > 0 > loss):
         raise ValueError("The gain threshold must be above 0 and the loss threshold below 0.")
     spec = BUILDS[species][build]
@@ -162,6 +198,56 @@ def analyze_aneuploidy(segments: List[Segment], species: str = "dog", build: str
     elif mode == "mixed":
         notes.append("This karyotype is scored as a mixture: the chromosomes with a centromere "
                      "position are split into arms and the rest are scored whole.")
+    if mode != "arm" and BI_ARMED.get(species) and species in CENTROMERE_STATUS:
+        notes.append(CENTROMERE_STATUS[species])
+        for chrom, (what, why) in sorted(CENTROMERE_EXEMPT.get(species, {}).items(),
+                                         key=lambda kv: int(kv[0]) if kv[0].isdigit() else 0):
+            notes.append("%s carries %s and is left whole on purpose, not for want of looking. %s"
+                         % (_unit_name(species, chrom), what, why))
+    if not UNIT_GENES.get(species):
+        notes.append(UNIT_GENES_GAP.get(
+            species, "This library has no cancer-gene table for the %s, so the gene-directed "
+                     "suggestions cannot run and contribute nothing. Read that as a gap in the "
+                     "library rather than as a finding that no driver gene is affected."
+                     % species_label(species).lower()))
+
+    gated: List[str] = []
+    grey_gain = calls.get(GREY_LOCUS_UNIT) == "gain"
+    if species == "horse" and grey_gain and not (grey == "not grey" and matched_normal):
+        gated.append(_grey_gate_text(grey, matched_normal))
+        notes.append(gated[-1])
+    elif species == "horse" and grey_gain:
+        notes.append("The horse is recorded as not grey and a matched normal was supplied, so the "
+                     "gain over ECA25 is read as a tumour change. Check it against that normal "
+                     "before building around it: the Grey locus duplication is germline, and a "
+                     "horse recorded as not grey can still carry one copy of it.")
+
     return AneuploidyResult(sample, species, build, value_type, desc, results, whole, gains,
                             losses, 100.0 * altered / covered, value_type == "cn" and base >= 3,
-                            findings, notes)
+                            findings, notes, grey, matched_normal, gated)
+
+
+def _unit_name(species: str, chrom: str) -> str:
+    return {"dog": "CFA", "horse": "ECA"}.get(species, "") + chrom
+
+
+def _grey_gate_text(grey: str, matched_normal: bool) -> str:
+    """Why the ECA25 suggestions are withheld, naming what would release them.
+
+    The gate fails closed in the same way SAMVD's does: the extra copies at the Grey locus are
+    germline, so without the horse's grey status and a matched normal there is no way to tell
+    the horse's own genotype from anything the tumour did, and a knockdown aimed at the
+    germline copy number is not selective for the tumour.
+    """
+    missing = []
+    if grey != "not grey":
+        missing.append("the horse's grey status is %s"
+                       % ("not recorded" if grey == "unknown" else "grey"))
+    if not matched_normal:
+        missing.append("no matched normal from the same horse was supplied")
+    return ("ECA25 is gained, and the suggestions that target STX17 or NR4A3 are withheld because "
+            "%s. The Grey locus duplication in STX17 intron 6 is germline: every grey horse "
+            "carries extra copies in every cell, so a gain here can be the horse's own genotype "
+            "rather than a tumour change, and a knockdown aimed at it would not be selective for "
+            "the tumour. Record the grey status and supply matched normal tissue from the same "
+            "horse, and the suggestions are offered with their caveat." % " and ".join(missing))

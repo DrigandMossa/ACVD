@@ -1,5 +1,7 @@
 """Fixed tables behind the ranking: capacities, criteria weights, layouts and the rule text."""
 
+from typing import Dict, Optional
+
 from ..parts.elements import CAPACITY, VECTOR_LABELS
 
 
@@ -28,17 +30,106 @@ CRITERIA = [("capacity", "Packaging capacity", 30), ("setting", "Therapeutic set
             ("expression", "Expression pattern", 20), ("insert", "Insert vs vector genome", 15),
             ("safety", "Vector safety profile", 10)]
 
+CRITERION_KEYS = [k for k, _label, _mx in CRITERIA]
+DEFAULT_WEIGHTS = {k: mx for k, _label, mx in CRITERIA}
 
-HOW_SCORES_WORK = ("How the score works: packaging capacity 30 + therapeutic setting 25 + expression "
-                   "pattern 20 + insert vs vector genome 15 + vector safety profile 10 = 100. Options "
-                   "that exceed their vector's capacity score 0 and rank after those that fit, closest "
-                   "fit first. Ties keep the layouts in a fixed order (strong, compact, selective, "
-                   "T-cell, vaccine), then the smaller cassette, then the vector name. Each option is a "
-                   "complete prebuilt vector that has already been modified where the part library "
-                   "allows (see its Modifications), and the scores are for the modified vector. The "
-                   "scores rank the options generated here against each other using these rules; a high "
-                   "score means the best fit among them, not a prediction of titer or efficacy, and it "
-                   "says nothing about whether the target is right for your patient.")
+
+def parse_weights(text: str) -> Dict[str, int]:
+    """'safety=25,capacity=20' -> {'safety': 25, 'capacity': 20}. Empty text gives {}.
+
+    Only the criteria named are changed; the rest keep their default weight.  The weights are
+    deliberately not forced to add up to 100, because forcing a total would mean silently
+    moving a weight the caller did not name.  What the total comes to is printed instead.
+    """
+    out: Dict[str, int] = {}
+    for part in (text or "").replace(";", ",").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if "=" not in part:
+            raise ValueError("A weight looks like criterion=number, for example safety=25. "
+                             "Got %r. Criteria: %s." % (part, ", ".join(CRITERION_KEYS)))
+        key, _, value = part.partition("=")
+        key = key.strip().lower()
+        if key not in DEFAULT_WEIGHTS:
+            raise ValueError("Unknown criterion %r. Criteria: %s." % (key, ", ".join(CRITERION_KEYS)))
+        try:
+            weight = int(value.strip())
+        except ValueError:
+            raise ValueError("The weight for %s must be a whole number, got %r." % (key, value.strip()))
+        if weight < 0:
+            raise ValueError("The weight for %s cannot be negative." % key)
+        out[key] = weight
+    return out
+
+
+def criteria_with(weights: Optional[Dict[str, int]] = None):
+    """CRITERIA with any named weight replaced."""
+    weights = weights or {}
+    return [(k, label, weights.get(k, mx)) for k, label, mx in CRITERIA]
+
+
+def how_scores_work(criteria=None) -> str:
+    """The rule text, written from the weights actually in force."""
+    criteria = criteria or CRITERIA
+    total = sum(mx for _k, _label, mx in criteria)
+    sums = " + ".join("%s %d" % (label.lower(), mx) for _k, label, mx in criteria)
+    changed = [(label, mx, DEFAULT_WEIGHTS[k]) for k, label, mx in criteria
+               if mx != DEFAULT_WEIGHTS[k]]
+    text = ("How the score works: %s = %d. Options that exceed their vector's capacity score 0 and "
+            "rank after those that fit, closest fit first. Ties keep the layouts in a fixed order "
+            "(strong, compact, selective, T-cell, vaccine), then the smaller cassette, then the "
+            "vector name. Each option is a complete prebuilt vector that has already been modified "
+            "where the part library allows (see its Modifications), and the scores are for the "
+            "modified vector. The scores rank the options generated here against each other using "
+            "these rules; a high score means the best fit among them, not a prediction of titer or "
+            "efficacy, and it says nothing about whether the target is right for your patient."
+            % (sums, total))
+    if changed:
+        text += (" Weights changed from the defaults: %s. Each criterion is scored on its own rule "
+                 "and then rescaled to the weight you set, so the shape of a criterion's reasoning "
+                 "does not change, only how much of the total it can move."
+                 % "; ".join("%s %d instead of %d" % (label.lower(), mx, was)
+                             for label, mx, was in changed))
+        if total != 100:
+            text += (" The weights add up to %d rather than 100, so read a score as a share of %d."
+                     % (total, total))
+    return text
+
+
+HOW_SCORES_WORK = how_scores_work()
+
+
+# What is left out of the ranking altogether, and why.  A vector that is excluded is not a
+# vector that scored badly, and the difference matters: for the xenogeneic vaccine strategy
+# the published dog work used a plasmid, so the best-ranked option here is not the published
+# route and nothing in the scores says so.
+NOT_RANKED = ("Not every vector in the library is ranked. The plasmid is left out because it has "
+              "no packaging limit, so it cannot be compared on capacity at all, and canine "
+              "adenovirus is ranked for the dog only because the library has no feline or equine "
+              "equivalent. An excluded vector has not scored badly here; it has not been scored. "
+              "That matters most for the xenogeneic vaccine strategy, where the published canine "
+              "work used a plasmid given by electroporation: the top-ranked option below is the "
+              "best fit among the viral vectors that were ranked, not the route with the "
+              "veterinary evidence behind it.")
+
+
+# Canine adenovirus 2 is the vaccine strain, so most dogs already carry neutralizing antibodies
+# to the capsid.  Without a declared serum titre screen the safety score is not earned, so the
+# vector loses points rather than being given the benefit of the doubt.
+CAV2_NO_SCREEN_PENALTY = 3
+CAV2_NO_SCREEN_SHORT = "capsid immunity not screened"
+CAV2_NO_SCREEN_TEXT = ("No serum neutralizing-antibody screen has been declared for this patient. "
+                       "Dogs are routinely vaccinated against canine adenovirus, so pre-existing "
+                       "capsid immunity is the expected case rather than the exception, and it "
+                       "costs both transduction and safety. The score is reduced by %d of 10 until "
+                       "a titre screen is declared (--cav2-prescreen, or the checkbox in the "
+                       "window). Declaring it is a statement that the screen was done, not a "
+                       "prediction that it will be negative." % CAV2_NO_SCREEN_PENALTY)
+CAV2_SCREENED_SHORT = "capsid immunity screened"
+CAV2_SCREENED_TEXT = ("A serum neutralizing-antibody screen has been declared for this patient, so "
+                      "the full safety score stands. A high titre still argues against the vector, "
+                      "whatever it scores here.")
 
 
 # promoter=None means "resolve from the species", see arrangement_promoter().
@@ -193,7 +284,11 @@ WPRE_NOTE = ("In a published AAV comparison, the 247 bp short WPRE kept about 83
              "other tissues may differ).")
 
 __all__ = ["ARRANGEMENTS", "ARRANGEMENTS_BY_STRATEGY", "ARRANGEMENT_ORDER", "CAPACITY",
-           "CRITERIA", "HOW_SCORES_WORK", "LENTI_HARD_LIMIT", "PROMOTER_TRAITS",
-           "RANKED_VECTORS", "SAFETY", "SELECTIVE_PROMOTER", "SETTING_BY_STRATEGY",
-           "SETTING_CHOICES", "SETTING_FIT", "STRATEGY_NEEDS", "STRENGTH_WORD", "THERAPEUTIC",
-           "VECTOR_LABEL", "VECTOR_NOTES", "VECTOR_SHORT", "WPRE_NOTE", "arrangement_promoter"]
+           "CAV2_NO_SCREEN_PENALTY", "CAV2_NO_SCREEN_SHORT", "CAV2_NO_SCREEN_TEXT",
+           "CAV2_SCREENED_SHORT", "CAV2_SCREENED_TEXT", "CRITERIA", "CRITERION_KEYS",
+           "DEFAULT_WEIGHTS", "HOW_SCORES_WORK", "LENTI_HARD_LIMIT", "NOT_RANKED",
+           "PROMOTER_TRAITS", "RANKED_VECTORS", "SAFETY", "SELECTIVE_PROMOTER",
+           "SETTING_BY_STRATEGY", "SETTING_CHOICES", "SETTING_FIT", "STRATEGY_NEEDS",
+           "STRENGTH_WORD", "THERAPEUTIC", "VECTOR_LABEL", "VECTOR_NOTES", "VECTOR_SHORT",
+           "WPRE_NOTE", "arrangement_promoter", "criteria_with", "how_scores_work",
+           "parse_weights"]

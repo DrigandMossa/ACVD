@@ -7,10 +7,11 @@ from typing import Optional
 from ..model import Config
 from ..parts.elements import (CAPACITY, COSTIM, HINGES, LINKS, MARKERS, POLYA, PROMOTER_SPECIES,
                               PROMOTERS, RESISTANCE, TAGS, VECTOR_LABELS)
-from ..parts.genome import BUILDS, n_units
+from ..parts.genome import BUILDS, GREY_STATES, n_units
 from ..parts.species import SPECIES, SPECIES_ORDER, default_build, species_label, vectors_for
 from ..parts.strategies import STRATEGIES, default_promoter, genes_for, strategies_for
 from ..parts.tumors import TUMORS
+from ..ranking.tables import CAV2_NO_SCREEN_PENALTY, CRITERION_KEYS
 from ..version import __version__
 
 
@@ -115,6 +116,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--loss-threshold", type=float, default=-0.2, help="log2 ratio for a loss "
                                                                       "(default: -0.2)")
     p.add_argument("--no-center", action="store_true", help="do not centre log2 ratios on their median")
+    p.add_argument("--grey", default="unknown", choices=list(GREY_STATES),
+                   help="horse only: whether the horse is grey. The Grey locus on ECA25 is a "
+                        "germline duplication, so a gain there is withheld as a target until "
+                        "this and --matched-normal are both given (default: unknown)")
+    p.add_argument("--matched-normal", action="store_true",
+                   help="matched normal tissue from the same animal was analysed alongside the "
+                        "tumour; required before a gain at the equine Grey locus is read as a "
+                        "tumour change")
     p.add_argument("--design-from-cnv", type=int, nargs="?", const=1, metavar="N",
                    help="after the analysis, build the vector for suggestion N (default 1)")
     p.add_argument("--example-cnv", metavar="FILE", help="write a synthetic example segment file for "
@@ -137,6 +146,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--setting", default="",
                    help="delivery setting used for ranking: 'in vivo' or 'ex vivo' "
                         "(default: not specified)")
+    p.add_argument("--weights", default="", metavar="NAME=N,...",
+                   help="change the ranking weights, for example safety=25,capacity=20. "
+                        "Criteria: %s. Each criterion is still scored on its own rule and then "
+                        "rescaled onto the weight you set" % ", ".join(CRITERION_KEYS))
+    p.add_argument("--cav2-prescreen", action="store_true",
+                   help="declare that serum neutralizing antibodies to the canine adenovirus "
+                        "capsid were screened for this patient. Without it canine adenovirus "
+                        "loses %d of its 10 safety points, because most dogs are vaccinated "
+                        "against it" % CAV2_NO_SCREEN_PENALTY)
     p.add_argument("--name", default="", help="vector name (default: generated)")
     p.add_argument("--out", default=".", help="output folder (default: current folder)")
     p.add_argument("--strict", action="store_true", help="exit with status 1 if any design check "

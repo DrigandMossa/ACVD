@@ -11,8 +11,8 @@ from ..parts.species import REGULATORY, default_build, species_label
 from ..parts.strategies import STRATEGIES
 from ..parts.tumors import TUMORS
 from ..seqops import count_noun
-from .advice import matching_tumors
-from .analysis import aneuploidy_level
+from .advice import gene_table_gap, matching_tumors
+from .analysis import aneuploidy_level, level_basis
 
 
 def unit_word(species: str, build: str = "", plural: bool = False) -> str:
@@ -32,6 +32,7 @@ def aneuploidy_report(res: AneuploidyResult, recs: List[Recommendation]) -> str:
 
     label = species_label(res.species)
     word = unit_word(res.species, res.build, plural=True)
+    scorable = n_units(res.species, res.build)
     title = "Copy-number analysis" + (": " + res.sample if res.sample else "")
     lines = [title, "=" * len(title),
              "Species: %s. Genome build %s. Input: %s; %s."
@@ -39,11 +40,11 @@ def aneuploidy_report(res: AneuploidyResult, recs: List[Recommendation]) -> str:
                 "copy number" if res.value_type == "cn" else "log2 ratios", res.baseline_desc),
              "Scored units: %s (%d of them)." % (word, n_units(res.species, res.build)),
              "",
-             "Aneuploidy score: %d of %d scorable %s (%s, %s). Level: %s "
-             "(orientation only)."
-             % (res.score, n_units(res.species, res.build), word,
+             "Aneuploidy score: %d of %d scorable %s, %.0f%% of the karyotype (%s, %s). "
+             "Level: %s (orientation only; %s)."
+             % (res.score, scorable, word, 100.0 * res.score / scorable if scorable else 0.0,
                 count_noun(res.gains, "gain"), count_noun(res.losses, "loss", "losses"),
-                aneuploidy_level(res.score)),
+                aneuploidy_level(res.score, scorable), level_basis(scorable)),
              "Fraction of the covered genome gained or lost: %.0f%%." % res.fga,
              "Gained: " + units_with("gain"),
              "Lost: " + units_with("loss")]
@@ -55,7 +56,10 @@ def aneuploidy_report(res: AneuploidyResult, recs: List[Recommendation]) -> str:
                  % unit_word(res.species, res.build) + units_with("no data"))
     if res.wgd_suspected:
         lines.append("The baseline copy number is 3 or more, which suggests whole-genome doubling.")
-    lines += ["Note: " + n for n in res.notes]
+    # The withheld-suggestion texts and the gene-table gap get sections of their own below, so
+    # they are left out here rather than printed twice.
+    said_elsewhere = set(res.gated) | {gene_table_gap(res.species)}
+    lines += ["Note: " + n for n in res.notes if n not in said_elsewhere]
     if res.findings:
         lines += ["", "What is known about these units in the %s" % label.lower()]
         lines += ["  - %s. %s" % f for f in res.findings]
@@ -67,6 +71,12 @@ def aneuploidy_report(res: AneuploidyResult, recs: List[Recommendation]) -> str:
                          % (TUMORS[res.species][key]["label"], hit, total))
         lines.append("    A copy-number signature is weak evidence on its own, and the commonest "
                      "changes are shared by many tumours. Use it as a prompt, not a diagnosis.")
+    if res.gated:
+        lines += ["", "Suggestions withheld"]
+        lines += ["  - " + text for text in res.gated]
+    gap = gene_table_gap(res.species)
+    if gap:
+        lines += ["", "No gene-directed suggestion for the %s" % label.lower(), "  " + gap]
     lines += ["", "Recommended designs (use --design-from-cnv N, or the button in the window)"]
     for i, r in enumerate(recs, 1):
         lines += ["  %d. %s: %s [%s]" % (i, r.title, r.gene, STRATEGIES[r.strategy]["name"]),
@@ -75,6 +85,10 @@ def aneuploidy_report(res: AneuploidyResult, recs: List[Recommendation]) -> str:
               "  - Calls from segments are a screen. Confirm with purity- and ploidy-corrected, "
               "allele-specific data.",
               "  - %s" % _karyotype_limit(res.species, res.build),
+              "  - The score counts the units of this karyotype, and the three karyotypes do not "
+              "have the same number of them (dog 38, cat 34, horse 31, against 39 human "
+              "autosomal arms). The level above is read against cuts scaled to this karyotype; "
+              "a raw score still should not be compared between species.",
               "  - The vector cannot sense aneuploidy. Selectivity comes from delivery and the "
               "promoter.",
               "  - Aneuploid cells also occur in some normal tissues. Test expression and killing "

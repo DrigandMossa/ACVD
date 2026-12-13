@@ -17,13 +17,16 @@ from .explain import (basis_for_option, compare_line, config_for_option, explain
                       options_table, parse_explain, ranking_summary, write_options_report)
 from .model import CriterionScore, InsertProfile, Modification, RankingResult, VectorOption
 from .optimize import optimize_config
-from .scoring import parse_setting, profile_insert
-from .tables import (RANKED_VECTORS, SETTING_CHOICES, VECTOR_LABEL, VECTOR_SHORT,
-                     arrangement_promoter)
+from .scoring import parse_setting, profile_insert, safety_points
+from .tables import (CRITERION_KEYS, DEFAULT_WEIGHTS, NOT_RANKED, RANKED_VECTORS, SETTING_CHOICES,
+                     VECTOR_LABEL, VECTOR_SHORT, arrangement_promoter, criteria_with,
+                     how_scores_work, parse_weights)
 
-__all__ = ["CriterionScore", "InsertProfile", "Modification", "RANKED_VECTORS", "RankingResult",
-           "SETTING_CHOICES", "VECTOR_LABEL", "VECTOR_SHORT", "VectorOption",
-           "arrangement_promoter", "basis_for_option", "compare_line", "config_for_option",
-           "explain_option", "explain_option_parts", "fit_text", "modification_parts",
+__all__ = ["CRITERION_KEYS", "CriterionScore", "DEFAULT_WEIGHTS", "InsertProfile", "Modification",
+           "NOT_RANKED", "RANKED_VECTORS", "RankingResult", "SETTING_CHOICES", "VECTOR_LABEL",
+           "VECTOR_SHORT", "VectorOption", "arrangement_promoter", "basis_for_option",
+           "compare_line", "config_for_option", "criteria_with", "explain_option",
+           "explain_option_parts", "fit_text", "how_scores_work", "modification_parts",
            "optimize_config", "options_report", "options_table", "parse_explain", "parse_setting",
-           "profile_insert", "rank_vector_options", "ranking_summary", "write_options_report"]
+           "parse_weights", "profile_insert", "rank_vector_options", "ranking_summary",
+           "safety_points", "write_options_report"]

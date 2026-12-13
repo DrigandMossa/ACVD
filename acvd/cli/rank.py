@@ -8,7 +8,8 @@ from ..export.files import write_outputs
 from ..model import Config
 from ..parts.strategies import STRATEGIES
 from ..ranking import (config_for_option, explain_option, options_table, parse_explain,
-                       rank_vector_options, ranking_summary, write_options_report)
+                       parse_weights, rank_vector_options, ranking_summary,
+                       write_options_report)
 
 
 def wants_ranking(args: argparse.Namespace) -> bool:
@@ -22,7 +23,9 @@ def run_ranking(args: argparse.Namespace, cfg: Config, out: str) -> Tuple[Option
     option to be built, in which case the returned config is that option's.  ValueError is
     raised for a bad option number; the caller reports it.
     """
-    ranking = rank_vector_options(cfg, args.setting, optimize=not args.no_optimize)
+    ranking = rank_vector_options(cfg, args.setting, optimize=not args.no_optimize,
+                                  weights=parse_weights(args.weights),
+                                  cav2_prescreen=args.cav2_prescreen)
     count = len(ranking.options)
     if args.use_option is not None and not 1 <= args.use_option <= count:
         raise ValueError("--use-option must be between 1 and %d." % count)

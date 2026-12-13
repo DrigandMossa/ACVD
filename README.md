@@ -240,6 +240,64 @@ precision the literature does not support.
 `--design-from-cnv N` builds the vector for suggestion N, with the reasoning recorded in the
 design's summary file.
 
+### The score is counted in this karyotype's units
+
+The familiar low / intermediate / high cuts of 2 and 9 come from human work, where 39 autosomal
+arms are scorable. The three karyotypes here do not have 39 units: the dog has 38, the cat 34 and
+the horse 31. Nine called changes out of 31 is a larger share of a karyotype than nine out of 39,
+so the cuts are scaled to the karyotype actually being scored and the report says which cuts it
+read the level against.
+
+| Species | Scorable units | Low | Intermediate | High |
+| --- | --- | --- | --- | --- |
+| Human (the source of the cuts) | 39 | ≤ 2 | ≤ 9 | ≥ 10 |
+| Dog | 38 | ≤ 2 | ≤ 9 | ≥ 10 |
+| Cat | 34 | ≤ 2 | ≤ 8 | ≥ 9 |
+| Horse | 31 | ≤ 2 | ≤ 7 | ≥ 8 |
+
+`aneuploidy_level(score)` with no karyotype still uses the unscaled human cuts, because that is
+what a bare score means. A raw score should still not be compared between species, and the report
+says so.
+
+### Two gates that fail closed
+
+| Gate | What it blocks | What releases it |
+| --- | --- | --- |
+| The equine Grey locus | Every suggestion that targets STX17 or NR4A3 after a gain over ECA25 | `--grey "not grey"` **and** `--matched-normal` together |
+| The feline gene table | The gene-directed suggestions for the cat | Nothing: the library has no feline gene table, and it says so instead of staying silent |
+
+The Grey locus duplication in STX17 intron 6 is germline, so every grey horse carries extra copies
+in every cell. A gain over ECA25 can therefore be the horse's own genotype rather than anything the
+tumour did, and a knockdown aimed at the germline copy number is not selective for the tumour.
+Until the horse is recorded as not grey *and* a matched normal from the same horse is analysed
+alongside the tumour, the suggestions at that locus are withheld and the report prints what is
+missing. The generic "gain carries an oncogene" rule is held behind the same gate, so it cannot
+route around it.
+
+The feline gate is the opposite case: there is nothing to unlock. Published feline copy-number work
+reports regions rather than single driver genes, so this library has no feline gene table, and the
+step that replaces a lost tumour suppressor or knocks down a gained oncogene contributes nothing at
+all for the cat. That is printed under its own heading, because silence there would read as "no
+driver gene is affected" when it means "there is no table to check".
+
+### The missing equine centromere positions
+
+EquCab3.0 annotates no centromere positions, so ECA1 to ECA13 are bi-armed in the karyotype but
+scored whole here. No coordinate has been traced for this library and none is invented: an invented
+position would split a chromosome at the wrong place and the arm calls would look authoritative
+while being wrong. The mechanism is in place rather than missing — give a chromosome a centromere
+position in `BUILDS` and it is scored as two arms with no other change.
+
+**ECA11 is exempt in principle, not merely untraced.** Its centromere is satellite-free and its
+CENP-A domain slides: at least seven distinct domains of roughly 80–160 kb have been mapped across
+about 500 kb of the same locus, the positions are inherited as epialleles and can move within a
+single generation, and no functionally homozygous individual was observed (Purgato et al. 2015,
+PMID 25413176). In EquCab3.0 the locus that replaced the ancestral centromere is
+chr11:27,592,872–28,352,430 (Communications Biology 2023, read here as PMC10514049; this library
+has not traced that paper's author list or PMID, and says so rather than implying it has). One
+number cannot stand for a position that differs between individuals, so ECA11 would stay whole even
+if the other twelve were mapped.
+
 ---
 
 ## Ranked vector options
@@ -258,6 +316,60 @@ as the part library allows, scores the modified vector out of 100, and ranks the
 - vector safety profile 10
 
 Options that exceed capacity score 0 and rank below everything that fits, closest fit first.
+
+### The weights are printed, and can be changed
+
+```bash
+python -m acvd --strategy rep --gene TP53 --rank --weights safety=25,capacity=20
+```
+
+The weights are printed with every score rather than being left implicit, and `--weights` changes
+any of them by name. Each criterion is still scored on its own rule and then rescaled onto the
+weight in force, so changing a weight changes how much a criterion can move the total and nothing
+else. The weights are deliberately not forced back to 100: forcing a total would mean silently
+moving a weight you did not name, so the rule text states the total it comes to and the denominator
+follows it — `Applicability 92 of 115`, not `of 100`.
+
+### What is not ranked
+
+| Vector | Status | Why |
+| --- | --- | --- |
+| Lentivirus, AAV | Ranked for every species | — |
+| Canine adenovirus 2 | Ranked for the dog only | The library has no feline or equine equivalent |
+| Plasmid | **Not ranked at all** | It has no packaging limit, so it cannot be compared on capacity |
+
+An excluded vector has not scored badly; it has not been scored. That matters most for the
+xenogeneic vaccine strategy, where the published canine work used a plasmid given by
+electroporation: the top-ranked option there is the best fit among the *viral* vectors that were
+ranked, not the route with the veterinary evidence behind it. The report says this in those words
+rather than leaving the reader to notice the plasmid's absence.
+
+### Canine adenovirus pays for its seroprevalence
+
+Dogs are routinely vaccinated against canine adenovirus, so pre-existing capsid immunity is the
+expected case rather than the exception. CAV2's safety score is therefore not given the benefit of
+the doubt: it loses 3 of its 10 points until `--cav2-prescreen` (or the checkbox in the window)
+declares that a serum neutralizing-antibody screen was actually done. Declaring it is a statement
+that the screen happened, not a prediction that it came back negative, and a high titre still
+argues against the vector whatever it scores here.
+
+### Where each borrowed element was measured
+
+A length in base pairs carries no species and no tissue. Almost every element in the catalogue was
+characterized in something other than a dog, a cat or a horse, so each one records what it is,
+where it comes from and where its behaviour has actually been measured, and the designer prints
+that with the design. Two examples of why it matters:
+
+- **WPRE3.** The figure this library quotes — the 247 bp short WPRE keeping about 83% of the full
+  element's expression — is neuronal data (Choi et al. 2014, Mol Brain 7:17), and a tumour cell is
+  not a neuron. Which species those neurons came from has not been traced here, and the catalogue
+  says so instead of leaving it blank.
+- **MND.** It is offered because it works in T cells, but it is a murine retroviral LTR measured in
+  murine cells and human T cells. The canine CD20 CAR-T work is not evidence about this promoter in
+  particular, and the note says that too.
+
+Where an element *was* measured in the species — cTERT, cSurvivin, cCXCR4 and EEE in canine tumour
+lines — the note says so, and adds that cultured lines are not a patient.
 
 Every number in the explanation is generated from the ranking itself, so the text cannot drift from
 the score. `--explain N` or `--explain all` prints why an option was suggested, what holds it back,
@@ -295,6 +407,9 @@ skipped. `--use-option N` builds it. `--export-options` writes all four files fo
 --gain-threshold / --loss-threshold / --no-center
 --design-from-cnv N            build the vector for suggestion N
 --example-cnv FILE             write a synthetic example for the species
+--grey unknown|grey|not grey   horse only: needed with --matched-normal before a gain at the
+                               Grey locus is read as a tumour change (default: unknown)
+--matched-normal               matched normal from the same animal was analysed
 
 --rank                         rank and write an options report
 --explain N|all                why an option was suggested (implies --rank)
@@ -302,6 +417,8 @@ skipped. `--use-option N` builds it. `--export-options` writes all four files fo
 --no-optimize                  rank the plain layouts
 --export-options               write every option's files
 --setting "in vivo"|"ex vivo"  used by the ranking
+--weights NAME=N,...           change the ranking weights, e.g. safety=25,capacity=20
+--cav2-prescreen               declare that CAV2 capsid antibodies were screened for
 
 --gui / --wizard / --version
 ```
@@ -430,6 +547,14 @@ literature. The main threads:
   karyotype of 31 autosomes with ECA1–13 bi-armed and ECA14–31 acrocentric; CanFam3.1 chromosome
   lengths; Felis_catus_9.0 chromosome lengths and its annotated centromere gaps; EquCab3.0
   chromosome lengths, which carry no annotated centromere positions.
+- **The ECA11 centromere** — Purgato S, Belloni E, Piras FM, et al. Centromere sliding on a
+  mammalian chromosome. *Chromosoma* 2015;124(2):277–287, PMID 25413176: at least seven distinct
+  CENP-A domains of roughly 80–160 kb across about 500 kb, inherited as epialleles, with no
+  functionally homozygous individual observed. The EquCab3.0 coordinates of the locus that replaced
+  the ancestral centromere, chr11:27,592,872–28,352,430, are from a 2023 *Communications Biology*
+  paper read here as PMC10514049; this library has not traced its author list or PMID and does not
+  pretend otherwise. **No EquCab3.0 centromere coordinate for ECA1–ECA13 has been traced for this
+  library, and none is invented to fill the gap.**
 - **Pre-existing antibodies** — anti-AAV neutralizing antibodies in pooled dog serum; the
   geographic variation in cats, where Swiss cats carried neutralizing antibodies and cats in the
   northeastern United States carried binding antibodies with no neutralizing activity; and horses,
@@ -439,4 +564,8 @@ literature. The main threads:
   biological products.
 
 The WPRE figures and the SV40-versus-bGH comparison are from Choi et al. 2014, Mol Brain 7:17, as
-in CVD; they are neuron data in an AAV context, so other tissues may differ.
+in CVD; they are neuron data in an AAV context, so other tissues may differ. Which species those
+neurons came from has not been traced here. Every element in the catalogue carries the same kind of
+note — what it is, where it comes from and where its behaviour was measured — and where this library
+has no source for a measurement it says "not traced here" rather than leaving the field blank,
+because the two are not the same thing.

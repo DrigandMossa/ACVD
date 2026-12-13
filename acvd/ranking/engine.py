@@ -1,7 +1,7 @@
 """Build every candidate layout for an insert, modify it, score it and rank it."""
 
 import dataclasses
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from ..design.builder import build_design
 from ..model import Config
@@ -12,14 +12,22 @@ from .explain import basis_for_option
 from .model import CriterionScore, Modification, RankingResult, VectorOption
 from .optimize import cassette_size, optimize_config
 from .scoring import (arrangement_rationale, capacity_points, expression_points, insert_points,
-                      parse_setting, profile_insert)
+                      parse_setting, profile_insert, rescale, safety_points)
 from .tables import (ARRANGEMENTS, ARRANGEMENTS_BY_STRATEGY, ARRANGEMENT_ORDER, CAPACITY,
-                     CRITERIA, RANKED_VECTORS, SAFETY, SETTING_BY_STRATEGY, SETTING_FIT,
-                     VECTOR_LABEL, arrangement_promoter)
+                     DEFAULT_WEIGHTS, RANKED_VECTORS, SETTING_BY_STRATEGY, SETTING_FIT,
+                     VECTOR_LABEL, arrangement_promoter, criteria_with)
 
 
-def rank_vector_options(cfg: Config, setting: str = "", optimize: bool = True) -> RankingResult:
-    """Build every candidate layout for the insert, score it, and rank the candidates."""
+def rank_vector_options(cfg: Config, setting: str = "", optimize: bool = True,
+                        weights: Optional[Dict[str, int]] = None,
+                        cav2_prescreen: bool = False) -> RankingResult:
+    """Build every candidate layout for the insert, score it, and rank the candidates.
+
+    weights replaces the default criterion weights by name; each criterion is scored on its
+    own rule first and then rescaled onto the weight in force, so changing a weight changes
+    how much a criterion can move the total and nothing else.
+    """
+    criteria = criteria_with(weights)
     species = pick(cfg.species or "dog", SPECIES, "species")
     strat = pick(cfg.strategy, strategies_for(species),
                  "strategy for the %s" % species_label(species).lower())
@@ -51,17 +59,16 @@ def rank_vector_options(cfg: Config, setting: str = "", optimize: bool = True) -
             set_pts, set_short, set_reason = SETTING_FIT[eff][vector]
             exp_pts, exp_reason, exp_short = expression_points(strat, promoter)
             ins_pts, ins_reason, ins_short = insert_points(vector, profile)
-            saf_pts, saf_short, saf_reason = ((10, "research use",
-                                               "Research use only: clinical safety is not scored for "
-                                               "oncogene modelling.") if strat == "model"
-                                              else SAFETY[vector])
+            saf_pts, saf_short, saf_reason = safety_points(vector, strat, cav2_prescreen)
             raw = {"capacity": (cap_pts, cap_reason, cap_short),
                    "setting": (set_pts, set_reason, set_short),
                    "expression": (exp_pts, exp_reason, exp_short),
                    "insert": (ins_pts, ins_reason, ins_short),
                    "safety": (saf_pts, saf_reason, saf_short)}
-            scores = [CriterionScore(k, label, raw[k][0], mx, raw[k][1], raw[k][2])
-                      for k, label, mx in CRITERIA]
+            scores = [CriterionScore(k, label,
+                                     rescale(raw[k][0], DEFAULT_WEIGHTS[k], mx), mx,
+                                     raw[k][1], raw[k][2])
+                      for k, label, mx in criteria]
             layout = spec["label"] + (" (%s)" % promoter if promoter else "")
             options.append(VectorOption(
                 key="%s|%s" % (vector, arr), vector=vector, arrangement=arr, layout=layout,
@@ -76,7 +83,8 @@ def rank_vector_options(cfg: Config, setting: str = "", optimize: bool = True) -
                                 ARRANGEMENT_ORDER.index(o.arrangement), o.cassette, o.vector))
     for i, o in enumerate(options, 1):
         o.rank = i
-    res = RankingResult(species, strat, profile, eff, note, options, optimize)
+    res = RankingResult(species, strat, profile, eff, note, options, optimize, criteria,
+                        cav2_prescreen)
     for o in options:
         o.design.basis = basis_for_option(res, o)
     return res

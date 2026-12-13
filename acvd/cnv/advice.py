@@ -10,7 +10,7 @@ from typing import Dict, List, Optional, Tuple
 
 from ..model import AneuploidyResult, Config, Recommendation
 from ..parts.genes import GENES
-from ..parts.genome import UNIT_GENES
+from ..parts.genome import GREY_LOCUS_UNIT, UNIT_GENES, UNIT_GENES_GAP
 from ..parts.species import species_adj, species_label
 from ..parts.strategies import STRATEGIES, default_promoter
 from ..parts.tumors import TUMORS
@@ -57,6 +57,22 @@ _ALWAYS: Dict[str, List[Tuple[str, str, str, str]]] = {
          "will not point you at a target the way a canine one can; genotype the tumour."),
     ],
 }
+
+
+def grey_gate_open(res: AneuploidyResult) -> bool:
+    """True when a gain over ECA25 may be read as a tumour change rather than the genotype.
+
+    Both halves are required: the horse recorded as not grey, and a matched normal from the
+    same horse to compare the tumour against.  Either missing and the gate stays shut.
+    """
+    return res.grey == "not grey" and res.matched_normal
+
+
+def gene_table_gap(species: str) -> str:
+    """Why this species contributes no gene-directed suggestion, or '' when it has a table."""
+    if UNIT_GENES.get(species):
+        return ""
+    return UNIT_GENES_GAP.get(species, "")
 
 
 def recommend(res: AneuploidyResult, tumor: str = "") -> List[Recommendation]:
@@ -114,8 +130,10 @@ def recommend(res: AneuploidyResult, tumor: str = "") -> List[Recommendation]:
             "copies.")
 
     # 3b. the equine gain that needs its caveat stated before the generic locus rule reaches it:
-    #     at the Grey locus the extra copies are inherited, not acquired
-    if species == "horse" and calls.get("25") == "gain":
+    #     at the Grey locus the extra copies are inherited, not acquired.  The gate above the
+    #     rule fails closed: with no grey status and no matched normal there is nothing here to
+    #     tell the horse's own genotype from a tumour change, so no suggestion is offered at all.
+    if species == "horse" and calls.get(GREY_LOCUS_UNIT) == "gain" and grey_gate_open(res):
         add("guide", "STX17", "Knock down STX17, with the germline caveat",
             "ECA25 is gained and carries STX17 and NR4A3. Read this gain carefully: the Grey "
             "locus duplication in STX17 intron 6 is germline, so every grey horse carries extra "
@@ -129,11 +147,15 @@ def recommend(res: AneuploidyResult, tumor: str = "") -> List[Recommendation]:
             "locus duplication, so the caveat above applies to it unchanged: establish that the "
             "copy number in the tumour exceeds the horse's own before building around it.")
 
-    # 4. replace the tumour suppressors whose chromosome or arm is lost
+    # 4. replace the tumour suppressors whose chromosome or arm is lost.
+    #    An empty table for this species yields nothing here, which is why analyze_aneuploidy
+    #    puts UNIT_GENES_GAP in the notes: silence would read as "no driver gene is affected".
     n_tsg = n_onc = 0
     for gene, (unit, role) in UNIT_GENES.get(species, {}).items():
         if gene not in GENES:
             continue
+        if species == "horse" and unit == GREY_LOCUS_UNIT and not grey_gate_open(res):
+            continue          # the same gate as 3b; the generic rule must not route around it
         if role == "tsg" and calls.get(unit) == "loss" and n_tsg < 2 and GENES[gene][0] <= 3000:
             n_tsg += add("rep", gene, "Replace %s" % gene,
                          "%s is lost and carries the tumour suppressor %s. A whole-chromosome or "

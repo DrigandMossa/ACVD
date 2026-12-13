@@ -8,9 +8,10 @@ from acvd.parts import (BUILDS, GENES, STRATEGIES, TUMORS,
                         strategies_for)
 
 
-def analyse_example(species="dog"):
+def analyse_example(species="dog", **kw):
     segments, vtype, notes, sample = parse_segments(example_cnv_text(species), species=species)
-    return analyze_aneuploidy(segments, species, value_type=vtype, sample=sample, notes=notes)
+    return analyze_aneuploidy(segments, species, value_type=vtype, sample=sample, notes=notes,
+                              **kw)
 
 
 class DogSuggestions(unittest.TestCase):
@@ -119,7 +120,10 @@ class CatSuggestions(unittest.TestCase):
 class HorseSuggestions(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.res = analyse_example("horse")
+        # The Grey locus gate has to be open for the ECA25 suggestions to be offered at all:
+        # the horse recorded as not grey, and a matched normal supplied to compare against.
+        # TheGreyLocusGate below covers what happens when it is shut.
+        cls.res = analyse_example("horse", grey="not grey", matched_normal=True)
         cls.recs = recommend(cls.res)
 
     def pairs(self):
@@ -288,6 +292,88 @@ class PreferredVector(unittest.TestCase):
 
     def test_other_strategies_express_no_preference(self):
         self.assertIsNone(preferred_vector("dog", "rep"))
+
+
+class TheGreyLocusGate(unittest.TestCase):
+    """A gain over ECA25 can be the horse's own genotype, so the gate fails closed."""
+
+    def recs_for(self, **kw):
+        return recommend(analyse_example("horse", **kw))
+
+    def genes(self, **kw):
+        return [r.gene for r in self.recs_for(**kw)]
+
+    def test_nothing_at_the_locus_is_suggested_when_neither_half_is_known(self):
+        genes = self.genes()
+        self.assertNotIn("STX17", genes)
+        self.assertNotIn("NR4A3", genes)
+
+    def test_a_grey_horse_is_not_enough_even_with_a_matched_normal(self):
+        self.assertNotIn("STX17", self.genes(grey="grey", matched_normal=True))
+
+    def test_not_grey_is_not_enough_without_a_matched_normal(self):
+        self.assertNotIn("STX17", self.genes(grey="not grey"))
+
+    def test_both_halves_together_open_the_gate(self):
+        genes = self.genes(grey="not grey", matched_normal=True)
+        self.assertIn("STX17", genes)
+        self.assertIn("NR4A3", genes)
+
+    def test_the_withheld_suggestion_says_what_would_release_it(self):
+        res = analyse_example("horse")
+        self.assertTrue(res.gated)
+        text = " ".join(res.gated)
+        self.assertIn("ECA25", text)
+        self.assertIn("germline", text)
+        self.assertIn("matched normal", text)
+        self.assertIn("not recorded", text)
+
+    def test_the_generic_locus_rule_cannot_route_around_the_gate(self):
+        # STX17 and NR4A3 are in UNIT_GENES as oncogenes on ECA25, so step 4 would reach them
+        # on its own if the gate were only applied to the rule written for them.
+        from acvd.parts.genome import GREY_LOCUS_UNIT, UNIT_GENES
+        at_locus = [g for g, (unit, role) in UNIT_GENES["horse"].items()
+                    if unit == GREY_LOCUS_UNIT]
+        self.assertTrue(at_locus)
+        genes = self.genes()
+        for gene in at_locus:
+            self.assertNotIn(gene, genes)
+
+    def test_an_open_gate_still_asks_for_the_comparison_to_be_made(self):
+        res = analyse_example("horse", grey="not grey", matched_normal=True)
+        self.assertFalse(res.gated)
+        self.assertTrue(any("not grey" in n and "germline" in n for n in res.notes))
+
+    def test_grey_status_is_an_equine_question_only(self):
+        with self.assertRaises(ValueError):
+            analyse_example("dog", grey="grey")
+
+    def test_an_unknown_grey_status_is_rejected_rather_than_guessed(self):
+        with self.assertRaises(ValueError):
+            analyse_example("horse", grey="bay")
+
+
+class TheMissingFelineGeneTable(unittest.TestCase):
+    """An empty gene table must be said out loud, not read as 'no driver gene is affected'."""
+
+    def test_the_cat_has_no_gene_table_and_the_analysis_says_so(self):
+        res = analyse_example("cat")
+        self.assertTrue(any("no feline cancer-gene table" in n for n in res.notes))
+
+    def test_the_gap_names_what_to_do_instead(self):
+        from acvd.cnv.advice import gene_table_gap
+        gap = gene_table_gap("cat")
+        self.assertIn("gap in the library", gap)
+        self.assertIn("genotype the tumour", gap)
+
+    def test_a_species_with_a_table_reports_no_gap(self):
+        from acvd.cnv.advice import gene_table_gap
+        self.assertEqual(gene_table_gap("dog"), "")
+        self.assertEqual(gene_table_gap("horse"), "")
+
+    def test_the_gap_is_not_a_note_for_a_species_that_has_a_table(self):
+        res = analyse_example("dog")
+        self.assertFalse(any("cancer-gene table" in n for n in res.notes))
 
 
 if __name__ == "__main__":

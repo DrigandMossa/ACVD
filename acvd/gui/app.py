@@ -113,6 +113,9 @@ class VectorDesignerApp:
         self.wpre = tk.BooleanVar(value=True)
         self.wpre_short = tk.BooleanVar(value=False)
         self.optimize = tk.BooleanVar(value=True)
+        # Most dogs are vaccinated against canine adenovirus, so its safety score is not earned
+        # until a serum titre screen has actually been done. The box starts unticked.
+        self.cav2_prescreen = tk.BooleanVar(value=False)
         self.kozak = tk.BooleanVar(value=True)
         for key, var in self.var.items():
             if key != "species":           # species has its own handler
@@ -377,6 +380,8 @@ class VectorDesignerApp:
                      state="readonly", width=14).pack(side="left", padx=6)
         ttk.Checkbutton(top, text="Apply suggested modifications",
                         variable=self.optimize).pack(side="left", padx=10)
+        ttk.Checkbutton(top, text="CAV2 capsid antibodies screened",
+                        variable=self.cav2_prescreen).pack(side="left", padx=(0, 10))
         ttk.Label(top, foreground="#587083",
                   text="Each option is a complete prebuilt vector.").pack(side="left")
         self.insert_info = ttk.Label(tab, wraplength=740, justify="left", padding=(0, 8, 0, 6))
@@ -462,7 +467,8 @@ class VectorDesignerApp:
         """Re-rank the vector options for the current insert and list them."""
         try:
             self.ranking = rank_vector_options(cfg, parse_setting(self.var["setting"].get()),
-                                               self.optimize.get())
+                                               self.optimize.get(),
+                                               cav2_prescreen=self.cav2_prescreen.get())
         except ValueError as exc:
             self.ranking = None
             self.opt_tree.delete(*self.opt_tree.get_children())
@@ -498,7 +504,7 @@ class VectorDesignerApp:
             g.create_text(cx, 100, text="%s, %s" % (VECTOR_SHORT[o.vector], promoter),
                           fill="#14202b", tags=(tag,))
             changes = len(o.applied_mods)
-            g.create_text(cx, 116, text="%d/100, %d change%s" % (o.applicability, changes,
+            g.create_text(cx, 116, text="%d/%d, %d change%s" % (o.applicability, o.maximum, changes,
                                                                  "" if changes == 1 else "s"),
                           fill="#587083" if o.feasible else "#b3261e", tags=(tag,))
             g.tag_bind(tag, "<Button-1>", lambda _e, k=o.key: self.on_thumb_click(k))
