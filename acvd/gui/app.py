@@ -120,7 +120,8 @@ class VectorDesignerApp:
         for key, var in self.var.items():
             if key != "species":           # species has its own handler
                 var.trace_add("write", self.schedule)
-        for var in (self.wpre, self.wpre_short, self.optimize, self.kozak):
+        for var in (self.wpre, self.wpre_short, self.optimize, self.cav2_prescreen,
+                    self.kozak):
             var.trace_add("write", self.schedule)
 
     def species(self) -> str:
