@@ -243,6 +243,8 @@ def config_from_recommendation(cfg: Config, rec: Recommendation, basis: str,
     cfg.strategy, cfg.gene, cfg.basis = rec.strategy, rec.gene, basis
     if rec.promoter and not keep_promoter:
         cfg.promoter = rec.promoter
+    if rec.variant:
+        cfg.variant = rec.variant
     return cfg
 
 

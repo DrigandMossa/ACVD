@@ -14,6 +14,8 @@ from ..gui import launch_gui
 from ..model import Design, Recommendation
 from ..parts.genome import BUILDS
 from ..parts.species import species_label
+from ..variants import compare as vcf_compare, looks_like_vcf, open_text, read_vcf, index_calls, variant_recommendations, variant_report, write_variant_files
+from ..variants.advice import gene_roles
 from .args import build_parser, config_from_args, print_catalog, resolve_species
 from .rank import run_ranking, wants_ranking
 from .wizard import wizard
@@ -31,6 +33,23 @@ def report(d: Design, paths: List[str]) -> None:
     print("\nFiles written:")
     for p in paths:
         print("  " + p)
+
+
+def run_vcf(args, species):
+    """Compare the VCF sample(s) and return (recommendations, comparison). Raises ValueError or OSError."""
+    if args.min_depth < 0:
+        raise ValueError("--min-depth cannot be negative.")
+    hdr, recs = read_vcf(open_text(args.vcf))
+    other = None
+    if args.normal_vcf:
+        nh, nrecs = read_vcf(open_text(args.normal_vcf))
+        other = index_calls(nrecs, nh, args.normal_sample or "", include_filtered=True)
+    comp = vcf_compare(recs, hdr, args.normal_sample or "", args.tumor_sample or "", gene_roles(species), None, None,
+                       args.vcf_filtered, args.min_depth, True, other)
+    comp.species = species
+    if other is not None and args.tumor_sample and args.tumor_sample != comp.tumor:
+        raise ValueError("Sample %r is not the sample in the tumour VCF (%s)." % (args.tumor_sample, comp.tumor))
+    return variant_recommendations(comp), comp
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -66,10 +85,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     cnv_basis = ""
     if args.cnv:
         try:
-            with open(args.cnv, "r", encoding="utf-8", errors="replace") as fh:
-                segments, vtype, notes, sample_name = parse_segments(fh.read(), args.cnv_type,
-                                                                    args.sample, species)
-            result = analyze_aneuploidy(segments, species, build, vtype, args.ploidy,
+            with open_text(args.cnv) as fh:
+                cnv_text = fh.read()
+            segments, vtype, notes, sample_name = parse_segments(cnv_text, args.cnv_type,
+                                                                args.sample, species)
+            ploidy = args.ploidy if args.ploidy is not None or not looks_like_vcf(cnv_text) else 2.0
+            result = analyze_aneuploidy(segments, species, build, vtype, ploidy,
                                         not args.no_center, args.gain_threshold,
                                         args.loss_threshold, sample_name, notes,
                                         args.grey, args.matched_normal)
@@ -91,6 +112,35 @@ def main(argv: Optional[List[str]] = None) -> int:
               % (args.design_from_cnv, cnv_rec.title, cnv_rec.gene))
     elif args.design_from_cnv is not None:
         print("Error: --design-from-cnv needs --cnv FILE.", file=sys.stderr)
+        return 2
+    if args.vcf:
+        try:
+            vrecs, comp = run_vcf(args, species)
+            stem = comp.tumor or os.path.splitext(os.path.basename(args.vcf))[0]
+            vfiles = write_variant_files(comp, vrecs, args.out, stem)
+            if args.design_from_vcf is not None and not 1 <= args.design_from_vcf <= len(vrecs):
+                raise ValueError("--design-from-vcf must be between 1 and %d (the VCF gave %d suggestion(s))."
+                                 % (max(len(vrecs), 1), len(vrecs)))
+        except (ValueError, OSError) as exc:
+            print("Error: %s" % exc, file=sys.stderr)
+            return 2
+        print(variant_report(comp, vrecs))
+        print("Files written:\n  " + "\n  ".join(vfiles))
+        if args.design_from_vcf is None:
+            if cnv_rec is None:
+                return 0
+        elif cnv_rec is not None:
+            print("Error: use --design-from-cnv or --design-from-vcf, not both.", file=sys.stderr)
+            return 2
+        else:
+            cnv_rec = vrecs[args.design_from_vcf - 1]
+            cnv_basis = ("Variant comparison (%s%s): %s\nChosen design: %s (%s). %s" % (
+                comp.tumor, " versus healthy %s" % comp.normal if comp.mode == "paired" else "",
+                "%d acquired, %d inherited." % (comp.counts["somatic"], comp.counts["germline"] + comp.counts["loh"]),
+                cnv_rec.title, cnv_rec.gene, cnv_rec.reason))
+            print("\nBuilding the vector for suggestion %d: %s (%s)\n" % (args.design_from_vcf, cnv_rec.title, cnv_rec.gene))
+    elif args.normal_vcf or args.design_from_vcf is not None:
+        print("Error: --normal-vcf and --design-from-vcf need --vcf FILE.", file=sys.stderr)
         return 2
     wizard_mode = args.wizard
     if not wizard_mode and (args.gui or no_arguments):
