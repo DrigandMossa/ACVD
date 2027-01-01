@@ -300,6 +300,39 @@ if the other twelve were mapped.
 
 ---
 
+## VCF input and healthy-versus-tumour comparison
+
+```bash
+python -m acvd --species dog --vcf patient.vcf.gz --normal-sample BLOOD --tumor-sample TUMOUR
+python -m acvd --species dog --vcf tumour.vcf --normal-vcf blood.vcf
+python -m acvd --species dog --vcf patient.vcf.gz --normal-sample BLOOD --tumor-sample TUMOUR --design-from-vcf 1
+python -m acvd --species dog --cnv calls.vcf                    # DEL/DUP/CNV records as copy number
+```
+
+A VCF (plain or gzip) can hold both samples of one animal, or a tumour VCF can be paired with `--normal-vcf`.
+Gene and protein change come from SnpEff `ANN`, VEP `CSQ`, ANNOVAR `refGene` fields or `GENEINFO`, so annotate the
+file with a tool that knows your species' genome. This library has no gene coordinates for the dog, cat or
+horse, so a variant with no annotation is counted and reported but cannot be placed in a gene.
+
+Each site is sorted into **acquired** (in the tumour, and the healthy sample is confidently reference at
+`--min-depth` reads or more, default 10), **inherited**, **inherited with heterozygosity lost in the tumour**, or
+**tumour only** (the healthy sample has no call or too little depth, so nothing is claimed). With no healthy sample
+nothing is called acquired.
+
+The suggestions use the same species gene table as the copy-number analysis, so they differ by species:
+
+- **Dog:** TP53, PTEN and CDKN2A (tumour suppressors) and MYC, KIT, BRAF (oncogenes) are read from the variants.
+  A loss-of-function variant with lost heterozygosity in a tumour suppressor gives the strongest evidence for a
+  replacement; an acquired protein-changing variant in an oncogene gives a knockdown with the protein change
+  carried into the design.
+- **Cat:** the library has no feline cancer-gene table, so the report lists the variants and gives no suggestion,
+  and says so.
+- **Horse:** the only horse genes in the table are the Grey-locus genes, whose role rests on copy number, so a
+  point variant gives no suggestion.
+
+Only small variants are compared. Results depend on the variant caller, tumour purity and depth, and every call
+needs confirming before a design is used.
+
 ## Ranked vector options
 
 ```bash
@@ -406,6 +439,13 @@ skipped. `--use-option N` builds it. `--export-options` writes all four files fo
 --ploidy N                     baseline copy number (default: genome median)
 --gain-threshold / --loss-threshold / --no-center
 --design-from-cnv N            build the vector for suggestion N
+--vcf FILE                     VCF (plain or gzip) of small variants to compare
+--normal-vcf FILE              separate VCF of the healthy sample
+--normal-sample NAME           healthy sample column in --vcf
+--tumor-sample NAME            tumour sample column in --vcf (--tumour-sample also works)
+--vcf-filtered                 also read records that failed the caller's filter
+--min-depth N                  reads needed to call the healthy sample reference (default 10)
+--design-from-vcf [N]          build the vector for VCF suggestion N (default 1)
 --example-cnv FILE             write a synthetic example for the species
 --grey unknown|grey|not grey   horse only: needed with --matched-normal before a gain at the
                                Grey locus is read as a tumour change (default: unknown)
